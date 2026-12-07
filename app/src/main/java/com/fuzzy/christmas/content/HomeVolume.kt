@@ -145,6 +145,9 @@ private val santaGiftIdeas = listOf(
 private fun Entity.transform() = components[TransformComponent::class.java]
 
 private const val TAG = "FuzzyWorlds"
+// Email sending needs the /api/email endpoint deployed with a Resend key. Until then the
+// creator only sees the copyable link; flip this to true once delivery is live.
+private const val EMAIL_DELIVERY_ENABLED = false
 private const val SOUNDTRACK_TAG = "FuzzySoundtrack"
 
 private data class MusicChoice(val asset: String, val title: String, val artist: String)
@@ -1900,7 +1903,7 @@ private fun WorldVolume(
                             Text("Choose music", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             musicChoices.forEach { choice -> Action((if (choice.asset == musicTrack) "✓ " else "") + choice.title) { selectMusic(choice) } }
                             Text("Share your card", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Wrap your gifts so they stay a surprise until opened, then email it from here or copy the link.", color = Cocoa.copy(.72f), fontSize = 14.sp)
+                            Text(if (EMAIL_DELIVERY_ENABLED) "Wrap your gifts so they stay a surprise until opened, then email it from here or copy the link." else "Wrap your gifts so they stay a surprise until opened, then paste the link into any email or message.", color = Cocoa.copy(.72f), fontSize = 14.sp)
                             if (readySlots.size < 3) Text("Finish all three gifts before wrapping (${readySlots.size}/3 ready).", color = Cocoa.copy(.65f), fontSize = 14.sp)
                             Action(if (sharedCardUrl != null) "Gifts wrapped ✓" else "Wrap gift", enabled = readySlots.size == 3 && !saving && sharedCardUrl == null) {
                                 giftsWrapped = true
@@ -1966,7 +1969,7 @@ private fun WorldVolume(
                                     }
                                 }
                             }
-                            sharedCardId?.let { cardId ->
+                            if (EMAIL_DELIVERY_ENABLED) sharedCardId?.let { cardId ->
                                 Text("Email your card" + if (editor.to.isNotBlank()) " to ${editor.to}" else "", color = Cocoa, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                 TextField(value = recipientEmail, onValueChange = { recipientEmail = it.trim().take(254) }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !emailing,
                                     placeholder = { Text("name@example.com", color = Cocoa.copy(.45f), fontSize = 16.sp) }, textStyle = TextStyle(color = Cocoa, fontSize = 16.sp))
@@ -1990,6 +1993,7 @@ private fun WorldVolume(
                                     }
                                 }
                             } ?: Text("After wrapping, you can email the card or copy its link.", color = Cocoa.copy(.62f), fontSize = 13.sp)
+                            else Text("This link works without an account.", color = Cocoa.copy(.62f), fontSize = 13.sp)
                             Text("Pinch-drag the island to turn it.", color = Cocoa.copy(.62f), fontSize = 14.sp)
                         }
                         if (error != null) Action("Retry") { error = null; loading = true; greeting = greeting.wrapAgain(); showLetter = false; attempt++ }
