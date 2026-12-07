@@ -547,6 +547,11 @@ private fun WorldVolume(
     var giftRevealUntil by remember(island) { mutableLongStateOf(0L) }
     var mooseThoughtIndex by remember(island) { mutableStateOf<Int?>(null) }
     var mooseFedUntil by remember(island) { mutableLongStateOf(0L) }
+    var reactingCharacter by remember(island) { mutableStateOf<String?>(null) }
+    // Creator gifts are shown while being made, then wrapped so the receiver unboxes them.
+    var giftsWrapped by remember(island) { mutableStateOf(false) }
+    val bell = remember { runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 24) }.getOrNull() }
+    DisposableEffect(bell) { onDispose { bell?.release() } }
     var carrierOffset by remember(island) { mutableStateOf<Vector3?>(null) }
     var dragYaw by remember(island) { mutableFloatStateOf(0f) }
     var autoSpin by remember(island) { mutableStateOf(true) }
@@ -701,8 +706,14 @@ private fun WorldVolume(
         while (isActive) {
             delay(Random.nextLong(4_500L, 8_000L))
             mooseThoughtIndex = Random.nextInt(2)
-            delay(2_400L)
+            delay(5_000L)
             mooseThoughtIndex = null
+        }
+    }
+    LaunchedEffect(reactingCharacter) {
+        if (reactingCharacter != null) {
+            delay(2_200L)
+            reactingCharacter = null
         }
     }
     LaunchedEffect(fishingStep) {
@@ -821,6 +832,7 @@ private fun WorldVolume(
             if (action != null) return@repeat
             hit = hit?.getParent()
         }
+        android.util.Log.i(TAG, "World tap action=$action")
         when (action) {
             "unwrap" -> if (!opened) {
                 greeting = greeting.unwrap()
@@ -848,7 +860,11 @@ private fun WorldVolume(
                 fishingUntil = SystemClock.uptimeMillis() + 2_000L
                 status = "Line cast—wait for a bite."
             }
-            "owl", "postman", "greeter", "santa-cookie", "courier" -> activeObjectTarget = action
+            "owl", "postman", "greeter", "santa-cookie", "courier" -> {
+                activeObjectTarget = action
+                reactingCharacter = action
+                bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
+            }
         }
         action?.removePrefix("gift-")?.toIntOrNull()?.let { slot ->
             if (creatorMode) generateFromGiftBox(slot)
@@ -856,8 +872,7 @@ private fun WorldVolume(
                 openedReceiverGifts += slot
                 giftRevealSlot = slot
                 giftRevealUntil = SystemClock.uptimeMillis() + 2_800L
-                // A quiet, short bell-like acknowledgement; the reveal itself carries the visual delight.
-                android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 24).startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
+                bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
                 status = "A special Christmas gift is revealed!"
             }
         }
@@ -942,9 +957,10 @@ private fun WorldVolume(
             }
             attachments.entity("snowfall")?.let {
                 attachmentEntities["snowfall"] = it
-                // A transparent, near-world layer keeps flakes visibly falling through the
-                // island volume on every theme instead of disappearing into the rear backdrop.
-                it.transform()?.setPosition(Vector3(0f, .48f, .24f))
+                // Attachment panels capture hand/controller rays even where transparent. In front
+                // of the island this panel swallowed every bubble and character tap, so it sits
+                // behind the island, just ahead of the backdrop.
+                it.transform()?.setPosition(Vector3(0f, .48f, -.34f))
                 it.enabled = false
                 content.addEntity(it)
             }
@@ -1133,15 +1149,19 @@ private fun WorldVolume(
                 activeWorld.treeLights?.enabled = true
                 activeWorld.effectsRoot?.enabled = opened && !paused
                 activeWorld.parcelParts.forEachIndexed { slot, parts ->
-                    // Creator presents stay wrapped until their matching Tripo gift finishes.
-                    parts.forEach { it.enabled = if (creatorMode) slot !in activeWorld.generatedGifts else slot !in openedReceiverGifts }
+                    // Creator presents stay wrapped until their Tripo gift finishes, then rewrap
+                    // when the creator wraps the card for sending.
+                    parts.forEach { it.enabled = if (creatorMode) slot !in activeWorld.generatedGifts || giftsWrapped else slot !in openedReceiverGifts }
+                }
+                activeWorld.generatedGifts.forEach { (slot, gift) ->
+                    gift.enabled = if (creatorMode) !giftsWrapped else slot in openedReceiverGifts
                 }
                 // Imported emissive materials are inconsistent on PICO hardware, so make every
                 // unopened present visibly inviting with a pulsing native point-light.
                 activeWorld.giftBoxes.forEachIndexed { slot, box ->
                     if (box == null) return@forEachIndexed
                     val unopened = (!creatorMode && slot !in openedReceiverGifts) ||
-                        (creatorMode && slot !in activeWorld.generatedGifts)
+                        (creatorMode && (slot !in activeWorld.generatedGifts || giftsWrapped))
                     val pulse = 18f + 14f * ((sin(clock * 4.4f + slot) + 1f) * .5f)
                     box.components.set(PointLightComponent(Color4(1f, .66f, .14f, 1f), if (unopened) pulse else 0f, .9f))
                 }
@@ -1152,7 +1172,9 @@ private fun WorldVolume(
                         // through a present before the creator prepares it.
                         false
                     } else {
-                        key.first in openedReceiverGifts && key.second == DECORATION_TYPES[key.first]
+                        // A generated gift replaces the preset surprise in its box.
+                        key.first in openedReceiverGifts && key.first !in activeWorld.generatedGifts &&
+                            key.second == DECORATION_TYPES[key.first]
                     }
                 }
                 for (fx in activeWorld.effects) {
@@ -1361,6 +1383,8 @@ private fun WorldVolume(
                     val justFed = SystemClock.uptimeMillis() < mooseFedUntil
                     Button(
                         onClick = {
+                            android.util.Log.i(TAG, "Bubble tap moose-thought index=$mooseThoughtIndex")
+                            if (mooseThoughtIndex != null) bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
                             when (mooseThoughtIndex) {
                                 0 -> {
                                     currentScene?.playActivity("Feed Adult moose")
@@ -1380,17 +1404,17 @@ private fun WorldVolume(
                 }
                 characterBubbleKeys.forEach { action ->
                     AttachmentPanel(id = "character-$action") {
+                        val reacting = reactingCharacter == action
                         Button(
                             onClick = {
-                                when (action) {
-                                    "feed-adult" -> { currentScene?.playActivity("Feed Adult moose"); status = "The adult moose happily takes the carrot." }
-                                    "feed-calf" -> { currentScene?.playActivity("Feed Moose calf"); status = "The little moose happily takes its carrot." }
-                                    else -> status = "${objectTargets[action]?.title ?: "A friend"} says hello!"
-                                }
+                                android.util.Log.i(TAG, "Bubble tap $action")
+                                reactingCharacter = action
+                                bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
+                                status = "${objectTargets[action]?.title ?: "A friend"} says hello!"
                             },
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(if (reacting) 40.dp else 34.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0x86FFFDF6), contentColor = Cocoa),
-                        ) { Text(objectTargets[action]?.icon ?: "✨", fontSize = 15.sp) }
+                        ) { Text(if (reacting) "♥" else objectTargets[action]?.icon ?: "✨", fontSize = 15.sp) }
                     }
                 }
                 AttachmentPanel(id = "gift-hint") {
@@ -1414,6 +1438,8 @@ private fun WorldVolume(
                         save(editor, "3D card saved.", keep = true)
                         setCreatorMode(true)
                         openedReceiverGifts.clear()
+                        giftsWrapped = false
+                        sharedCardUrl = null
                         editor = EditorState()
                         status = "Choose a theme for your new card."
                     }
@@ -1433,6 +1459,7 @@ private fun WorldVolume(
                     // the only place that shows Cast/Reel status, which keeps both elements centered.
                     Button(
                         onClick = {
+                            android.util.Log.i(TAG, "Bubble tap fish step=$fishingStep")
                             activeObjectTarget = "fish"
                             // The thought bubble is the cast action itself. This makes the
                             // first pinch immediately visible: bobber waiting, then bite/reel.
@@ -1571,9 +1598,11 @@ private fun WorldVolume(
                             Text("Choose music", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             musicChoices.forEach { choice -> Action((if (choice.asset == musicTrack) "✓ " else "") + choice.title) { selectMusic(choice) } }
                             Text("Share your card", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Make an immutable link, then paste it into any email or message.", color = Cocoa.copy(.72f), fontSize = 14.sp)
-                            if (readySlots.size < 3) Text("Finish all three gifts before creating a link (${readySlots.size}/3 ready).", color = Cocoa.copy(.65f), fontSize = 14.sp)
-                            Action("Create unique link", enabled = readySlots.size == 3 && !saving) {
+                            Text("Wrap your gifts so they stay a surprise until opened, then paste the link into any email or message.", color = Cocoa.copy(.72f), fontSize = 14.sp)
+                            if (readySlots.size < 3) Text("Finish all three gifts before wrapping (${readySlots.size}/3 ready).", color = Cocoa.copy(.65f), fontSize = 14.sp)
+                            Action(if (sharedCardUrl != null) "Gifts wrapped ✓" else "Wrap gift", enabled = readySlots.size == 3 && !saving && sharedCardUrl == null) {
+                                giftsWrapped = true
+                                status = "Wrapping your gifts…"
                                 val cardEditor = editor.withNote(draft) ?: editor
                                 val theme = when (island) {
                                     WinterWorld.Village -> "north-pole"
@@ -1592,7 +1621,7 @@ private fun WorldVolume(
                                         val shared = FuzzyCardClient.create(theme, musicTrack, snapshot)
                                         editor = cardEditor
                                         sharedCardUrl = shared.shareUrl
-                                        status = "Your unique card link is ready."
+                                        status = "Your gifts are wrapped and your card link is ready."
                                     } catch (failure: Throwable) {
                                         status = failure.message ?: "Could not create a share link. Please try again."
                                     } finally {
@@ -1685,8 +1714,6 @@ private fun GlassMusicPlayer(
 @Composable
 private fun IslandSnowfall(clock: Float, paused: Boolean) {
     val motion = if (paused) 0f else clock
-    // This panel is transparent: the flakes sit in front of the physical island while the
-    // scenery, sky, and controls remain independently readable behind them.
     Canvas(Modifier.width(1500.dp).height(1080.dp)) {
         repeat(132) { index ->
             val lane = ((index * 47) % 101) / 100f
