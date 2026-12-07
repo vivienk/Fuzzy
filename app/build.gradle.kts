@@ -12,15 +12,34 @@ android {
         applicationId = "com.fuzzy.christmas"
         minSdk = 35
         targetSdk = 35
-        versionCode = 57
-        versionName = "0.3.52"
+        versionCode = 58
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
     }
 
+    // Release signing comes from the owner's keystore, never from the repo. Set these as
+    // environment variables (or in ~/.gradle/gradle.properties):
+    //   FUZZY_KEYSTORE, FUZZY_KEYSTORE_PASSWORD, FUZZY_KEY_ALIAS, FUZZY_KEY_PASSWORD
+    // Without them, assembleRelease still builds, but the APK is unsigned.
+    fun secret(name: String): String? = (System.getenv(name) ?: findProperty(name) as String?)?.takeIf { it.isNotBlank() }
+    val releaseKeystore = secret("FUZZY_KEYSTORE")?.let { file(it) }
+    signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            storeFile = releaseKeystore
+            storePassword = secret("FUZZY_KEYSTORE_PASSWORD")
+            keyAlias = secret("FUZZY_KEY_ALIAS")
+            keyPassword = secret("FUZZY_KEY_PASSWORD") ?: secret("FUZZY_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseKeystore != null) {
+                require(releaseKeystore.isFile) { "FUZZY_KEYSTORE points to a missing file: $releaseKeystore" }
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
