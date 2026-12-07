@@ -8,6 +8,8 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -186,6 +188,67 @@ private enum class WinterWorld(
         -30f,
         "Candy village greetings",
     ),
+}
+
+private const val UNPACK_MILLIS = 2_600
+
+// Progress of one beat of the unpacking within the whole 0..1 timeline.
+private fun beat(progress: Float, start: Float, end: Float) = ((progress - start) / (end - start)).coerceIn(0f, 1f)
+private fun easeOut(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)
+private fun easeInOut(t: Float) = t * t * (3f - 2f * t)
+// Settles slightly past the target and back, like a flap dropping onto the table.
+private fun easeOutBack(t: Float): Float {
+    val overshoot = 1.9f
+    val u = t - 1f
+    return 1f + (overshoot + 1f) * u * u * u + overshoot * u * u
+}
+
+// Each wall's hinge axis, chosen so a positive fold swings the wall outward.
+private val giftWalls = listOf(
+    Triple("Gift wall front", Vector3(1f, 0f, 0f), .40f),
+    Triple("Gift wall right", Vector3(0f, 0f, -1f), .44f),
+    Triple("Gift wall back", Vector3(-1f, 0f, 0f), .48f),
+    Triple("Gift wall left", Vector3(0f, 0f, 1f), .52f),
+)
+
+/** Poses the receiver's present for [progress] through its unpacking (0 = wrapped). */
+private fun unpackGift(gift: Entity, progress: Float) {
+    val now = SystemClock.uptimeMillis()
+    gift.transform()?.apply {
+        // A wrapped present breathes gently to invite a tap; opening starts with a squash and
+        // wiggle, and the flattened box finally shrinks away under the growing world.
+        val tease = if (progress <= 0f) 1f + .05f * sin(now / 290f) else 1f
+        val squash = sin(PI.toFloat() * beat(progress, 0f, .16f)) * .12f
+        val vanish = 1f - easeInOut(beat(progress, .80f, 1f))
+        val size = .92f * tease * vanish
+        setPosition(Vector3(0f, -.27f, .72f))
+        setScaleVector(Vector3(maxOf(.001f, size * (1f + squash * .5f)), maxOf(.001f, size * (1f - squash)), maxOf(.001f, size * (1f + squash * .5f))))
+        val wiggle = sin(beat(progress, .02f, .24f) * PI.toFloat() * 3f) * 7f * (1f - beat(progress, .02f, .24f))
+        setEulerAngles(EulerAngles(0f, 0f, wiggle))
+    }
+    // The bow springs up, spins and pops out of sight.
+    gift.findEntity("Gift bow")?.transform()?.apply {
+        val t = beat(progress, .10f, .32f)
+        setPosition(Vector3(0f, .035f + .16f * easeOut(t), 0f))
+        setEulerAngles(EulerAngles(0f, 400f * easeOut(t), 0f))
+        setScaleVector(Vector3(maxOf(.001f, 1f + .25f * sin(PI.toFloat() * t) - easeInOut(beat(progress, .22f, .34f)))))
+    }
+    // The lid lifts straight up, tips back and drifts away behind the box.
+    gift.findEntity("Gift lid")?.transform()?.apply {
+        val t = easeOut(beat(progress, .24f, .56f))
+        setPosition(Vector3(.06f * t, .185f + .34f * t, -.30f * t))
+        setEulerAngles(EulerAngles(-75f * t, 0f, 18f * t))
+        setScaleVector(Vector3(maxOf(.001f, 1f - easeInOut(beat(progress, .46f, .62f)))))
+    }
+    // The walls fall open one after another until the box lies flat.
+    giftWalls.forEach { (name, axis, start) ->
+        val fold = 96f * easeOutBack(beat(progress, start, start + .20f))
+        gift.findEntity(name)?.transform()?.setEulerAngles(EulerAngles(axis.x * fold, 0f, axis.z * fold))
+    }
+    // Warm light swells inside as the box opens, then gives way to the world.
+    gift.findEntity("Gift glow")?.transform()?.setScaleVector(
+        Vector3(maxOf(0f, 1.25f * easeOut(beat(progress, .42f, .70f)) - 1.25f * easeInOut(beat(progress, .78f, .96f)))),
+    )
 }
 
 private val WinterWorld.stageSky get() = when (this) {
@@ -460,7 +523,8 @@ private suspend fun loadWorldScene(context: Context, island: WinterWorld): World
                 it.components.set(PointLightComponent(Color4(1f, .67f, .30f, 1f), 8f, .40f))
             }
         }
-        val present = load("christmas-gift.glb")
+        // Built in parts (bow, lid, hinged walls, inner glow) so opening it can unpack the box.
+        val present = load("unpacking-gift.glb")
         present.components.set(InteractableComponent())
         present.components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(1.8f, 1.8f, 1.8f))), PhysicsMaterialResource()))
         present.components.set(PointLightComponent(Color4(1f, .72f, .24f, 1f), 34f, 1.1f))
@@ -602,7 +666,19 @@ private fun WorldVolume(
     val opened = creatorMode || greeting.opened
     // Tree lighting is part of the Christmas world, not an optional action.
     val lit = true
-    val reveal by animateFloatAsState(if (opened) 1f else 0f, tween(if (paused) 0 else 900), label = "unwrap")
+    // Opening plays as an unpacking: the bow pops off, the lid lifts away, the walls fold flat
+    // around a warm glow, and only then does the world grow out of the open box. Re-wrapping
+    // (a creator's preview) snaps straight back to the closed present.
+    val unpack by animateFloatAsState(
+        if (opened) 1f else 0f,
+        if (opened && !paused) tween(UNPACK_MILLIS, easing = LinearEasing) else snap(),
+        label = "unpack",
+    )
+    val reveal by animateFloatAsState(
+        if (opened) 1f else 0f,
+        if (opened && !paused) tween(1_100, delayMillis = (UNPACK_MILLIS * .62f).toInt()) else snap(),
+        label = "unwrap",
+    )
     val angle by animateFloatAsState(if (greeting.turned) 180f else 0f, tween(if (paused) 0 else 1000), label = "turn")
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var active by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -1159,7 +1235,7 @@ private fun WorldVolume(
             // A receiver should see only the wrapped gift at entry.  Keeping the scene alive
             // here made a small island leak out beside the box before it was opened.
             scene?.world?.enabled = activeScene != null && opened
-            scene?.gift?.enabled = activeScene != null && reveal < .95f
+            scene?.gift?.enabled = activeScene != null && unpack < .999f
             activeScene?.let { activeWorld ->
                 activeWorld.world.transform()?.apply {
                     // Give each world the gentle living turn of the card reference. It eases in
@@ -1173,14 +1249,7 @@ private fun WorldVolume(
                 val recordAngle = if (musicEnabled) (clock * 280f) % 360f else 0f
                 activeWorld.recordPlayer?.findEntity("Spinning record")?.transform()?.setEulerAngles(EulerAngles(0f, recordAngle, 0f))
                 activeWorld.recordPlayer?.findEntity("Record label")?.transform()?.setEulerAngles(EulerAngles(0f, recordAngle, 0f))
-                activeWorld.gift.transform()?.apply {
-                    val tease = 1f + .075f * sin(SystemClock.uptimeMillis() / 290f)
-                    setPosition(Vector3(0f, -.27f, .72f))
-                    setScaleVector(Vector3(maxOf(.01f, (1f - reveal) * .92f * tease)))
-                    // Keep the wrapped presentation level; a rotating roll made it look like
-                    // the package and its glass action were physically colliding.
-                    setEulerAngles(EulerAngles(0f, reveal * 120f, 0f))
-                }
+                unpackGift(activeWorld.gift, unpack)
                 activeWorld.treeLights?.enabled = true
                 activeWorld.effectsRoot?.enabled = opened && !paused
                 activeWorld.parcelParts.forEachIndexed { slot, parts ->

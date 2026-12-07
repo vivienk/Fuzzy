@@ -71,7 +71,7 @@ val nativeSceneAssets = layout.buildDirectory.dir("generated/fuzzySceneAssets")
 val bakeNativeScenes by tasks.registering(Exec::class) {
     val exporter = rootProject.file("scripts/bake-native-scenes.mjs")
     val webAssets = rootProject.file("prototype/web/assets")
-    inputs.files(exporter, rootProject.file("scripts/record-player.mjs"), rootProject.file("scripts/sky-environments.mjs"), webAssets.resolve("world-gift-stations.mjs"),
+    inputs.files(exporter, rootProject.file("scripts/record-player.mjs"), rootProject.file("scripts/sky-environments.mjs"), rootProject.file("scripts/gift-box.mjs"), webAssets.resolve("world-gift-stations.mjs"),
         webAssets.resolve("place-village-gift.mjs"), webAssets.resolve("worlds/funky-candy-land.gltf"),
         webAssets.resolve("worlds/owl-post-academy.gltf"), webAssets.resolve("gingerbread-village.mjs"),
         webAssets.resolve("north-pole-props.mjs"), webAssets.resolve("santa-flight.mjs"),

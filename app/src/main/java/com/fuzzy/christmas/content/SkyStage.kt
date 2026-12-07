@@ -36,7 +36,10 @@ private class SnowLayer(val entity: Entity, val speed: Float, val height: Float,
 private class ShootingStar(val entity: Entity, val start: Vector3, val end: Vector3, val delay: Float, val flight: Float, val period: Float)
 
 /** Glb clip playback stayed frozen in the Stage on hardware, so every moving part of a sky is driven here. */
-private class SkyMotion(val dome: Entity?, val spinSeconds: Float, val snow: List<SnowLayer>, val stars: List<ShootingStar>)
+private class SkyMotion(val dome: Entity?, val spinSeconds: Float, val snow: List<SnowLayer>, val stars: List<ShootingStar>, val aurora: AuroraDrift?)
+
+/** A band of aurora just inside the dome that drifts and sways on its own, slower than you'd notice at a glance. */
+private class AuroraDrift(val entity: Entity, val spinSeconds: Float, val swayDegrees: Float, val swaySeconds: Float)
 
 private fun Entity.transform() = components[TransformComponent::class.java]
 private fun JSONArray.vector() = Vector3(getDouble(0).toFloat(), getDouble(1).toFloat(), getDouble(2).toFloat())
@@ -63,11 +66,21 @@ private fun loadMotion(context: Context, asset: String, environment: Entity): Sk
                     star.getDouble("delay").toFloat(), star.getDouble("flight").toFloat(), star.getDouble("period").toFloat())
             }
         },
+        aurora = json.optJSONObject("aurora")?.let { aurora ->
+            environment.findEntity(aurora.getString("node"))?.let {
+                AuroraDrift(it, aurora.getDouble("spinSeconds").toFloat(), aurora.getDouble("swayDegrees").toFloat(), aurora.getDouble("swaySeconds").toFloat())
+            }
+        },
     )
 }
 
 private fun SkyMotion.apply(seconds: Float) {
     if (spinSeconds > 0f) dome?.transform()?.setEulerAngles(EulerAngles(0f, (seconds / spinSeconds * 360f) % 360f, 0f))
+    aurora?.let {
+        val drift = (seconds / it.spinSeconds * 360f) % 360f
+        val sway = sin(seconds / it.swaySeconds * 2f * PI.toFloat()) * it.swayDegrees
+        it.entity.transform()?.setEulerAngles(EulerAngles(0f, drift + sway, 0f))
+    }
     for (layer in snow) {
         val fallen = (seconds * layer.speed) % layer.height
         val sway = sin(fallen / layer.height * 2f * PI.toFloat() * 3f + layer.phase) * layer.sway
@@ -111,7 +124,7 @@ fun SkyStageContent() {
             root.addChild(next)
             environment = next
             motion = nextMotion
-            android.util.Log.i(TAG, "Showing $asset: ${nextMotion.snow.size} snow layers, ${nextMotion.stars.size} shooting stars, dome=${nextMotion.dome != null}")
+            android.util.Log.i(TAG, "Showing $asset: ${nextMotion.snow.size} snow layers, ${nextMotion.stars.size} shooting stars, dome=${nextMotion.dome != null}, aurora=${nextMotion.aurora != null}")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {

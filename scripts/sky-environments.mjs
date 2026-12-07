@@ -41,7 +41,7 @@ function encodePng(width, height, rgb) {
   ]);
 }
 
-class GlbBuilder {
+export class GlbBuilder {
   constructor(generator) {
     this.json = {
       asset: { version: "2.0", generator },
@@ -150,17 +150,18 @@ function noise(x, y) {
   return a + (b - a) * ux + (c - a) * uy * (1 - ux) + (d - b) * ux * uy;
 }
 const srgbToLinear = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
-const hex = value => [1, 3, 5].map(i => srgbToLinear(parseInt(value.slice(i, i + 2), 16) / 255));
+export const hex = value => [1, 3, 5].map(i => srgbToLinear(parseInt(value.slice(i, i + 2), 16) / 255));
 
 // Paints an equirectangular texture whose rows run from zenith to nadir, matching skyDome().
 // Only smooth content belongs here (gradients, aurora, clouds): it stays soft when the headset
 // magnifies the texture, whereas hard-edged detail like stars turns into visible squares.
 // Triangular dither hides 8-bit banding in the dark night gradient.
-function paintSky(width, height, shade) {
+// A band (phiStart..phiEnd, measured from the zenith) paints only that slice of the sphere.
+function paintSky(width, height, shade, phiStart = 0, phiEnd = Math.PI) {
   const rgb = new Uint8Array(width * height * 3);
   const random = seeded(width + height);
   for (let row = 0; row < height; row++) {
-    const phi = (row + .5) / height * Math.PI;
+    const phi = phiStart + (row + .5) / height * (phiEnd - phiStart);
     for (let column = 0; column < width; column++) {
       const theta = (column + .5) / width * Math.PI * 2;
       const color = shade([Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)]);
@@ -174,10 +175,10 @@ function paintSky(width, height, shade) {
   return encodePng(width, height, rgb);
 }
 
-function skyDome(radius, rings = 48, slices = 96) {
+function skyDome(radius, rings = 48, slices = 96, phiStart = 0, phiEnd = Math.PI) {
   const positions = [], uvs = [], indices = [];
   for (let ring = 0; ring <= rings; ring++) {
-    const phi = ring / rings * Math.PI;
+    const phi = phiStart + ring / rings * (phiEnd - phiStart);
     for (let slice = 0; slice <= slices; slice++) {
       const theta = slice / slices * Math.PI * 2;
       positions.push(Math.sin(phi) * Math.cos(theta) * radius, Math.cos(phi) * radius, Math.sin(phi) * Math.sin(theta) * radius);
@@ -373,38 +374,74 @@ export function wizardSkyEnvironment() {
 }
 
 export function northPoleSkyEnvironment() {
-  const gltf = new GlbBuilder("Fuzzy North Pole aurora 360");
+  const gltf = new GlbBuilder("Fuzzy North Pole night aurora 360");
   const radius = 110 * SCENERY_SCALE;
-  const green = [.1, .98, .58], purple = [.55, .15, .92], magentaPink = [.95, .22, .65];
-  const sky = paintSky(4096, 2048, dir => {
-    const color = mix([.01, .02, .07], [0, .005, .025], Math.max(dir[1], 0));
-    if (dir[1] > .04) {
-      const u = dir[0] / (dir[1] + .35), v = dir[2] / (dir[1] + .35);
-      const n1 = noise(u * 2, v * 2), n2 = noise(u * 3.5, v * 3.5);
-      const wave1 = Math.sin(u * 3.2 + n1 * 4.5), wave2 = Math.cos(v * 2.6 + n2 * 3.5);
-      const ribbon = smoothstep(.32, .92, Math.abs(wave1 * wave2));
-      const secondary = smoothstep(.55, .98, Math.abs(Math.sin(u * 5 + n2 * 3)));
-      const verticalFade = smoothstep(.04, .3, dir[1]) * smoothstep(.96, .38, dir[1]);
-      const heightMix = smoothstep(.15, .72, dir[1] + wave1 * .18);
-      const base = mix(green, purple, smoothstep(0, .6, heightMix));
-      const aurora = mix(base, magentaPink, smoothstep(.5, 1, heightMix + secondary * .35));
-      const strength = (ribbon * .95 + secondary * .35) * verticalFade;
-      for (let i = 0; i < 3; i++) color[i] += aurora[i] * strength;
-    }
-    return color;
-  });
+  // A thin rosy dawn glow along the horizon (roughly the lowest 15% of the sky) rising through
+  // blue and deep navy to near-black overhead. The texture is sRGB, so these are plain sRGB
+  // values rather than going through hex().
+  const srgb = value => [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16) / 255);
+  const pinkGlow = srgb("#e299c3"), mauve = srgb("#8e74b8"), blue = srgb("#34479c"), deepBlue = srgb("#141d52"), night = srgb("#04060e");
+  const gradient = h => {
+    let color = mix(pinkGlow, mauve, smoothstep(0, .1, h));
+    color = mix(color, blue, smoothstep(.07, .22, h));
+    color = mix(color, deepBlue, smoothstep(.2, .5, h));
+    return mix(color, night, smoothstep(.45, .95, h));
+  };
+  const sky = paintSky(2048, 1024, dir => gradient(dir[1]));
   const dome = gltf.node({ name: "Aurora sky", mesh: gltf.mesh({ ...skyDome(radius, 64, 128), material: gltf.material(gltf.texture(sky)) }) });
-  addStars(gltf, dome, radius, { count: 1400, seed: 911, minY: .08 });
+  addStars(gltf, dome, radius, { count: 900, seed: 911, minY: .5 });
 
-  const fogColor = hex("#051122"), albedo = hex("#d6ecf7");
-  const ambient = hex("#324c75").map(c => c * .75), auroraLight = hex("#48e5a3");
-  const ground = groundDisc(radius, r => {
-    // Soft aurora-green spill from overhead, fading within the reference light's 70 m reach.
-    const reach = clamp01(1 - Math.hypot(r / SCENERY_SCALE, 18) / 70) * .7;
-    const litColor = albedo.map((c, i) => c * (ambient[i] + auroraLight[i] * reach));
-    return fogged(litColor, fogColor, .015, r);
+  // The aurora lives on its own band just inside the dome, painted over the very same gradient
+  // and fading out before either edge, so the band itself is invisible. The app turns the band
+  // slowly and sways it, which makes the curtains drift against the stars.
+  const bandRadius = radius * .96, bandTop = .52, bandBottom = -.04;
+  const green = srgb("#36f08c"), teal = srgb("#3fd0c0"), violet = srgb("#a06af0");
+  const band = paintSky(4096, 1024, dir => {
+    const h = dir[1];
+    const color = gradient(h);
+    const u = dir[0] / (h + .4), v = dir[2] / (h + .4);
+    const n1 = noise(u * 1.5, v * 1.5), n2 = noise(u * 3.2 + 7, v * 3.2);
+    const wave = Math.sin(u * 2.2 + v * .9 + n1 * 4.2);
+    const curtain = smoothstep(.45, .97, Math.abs(wave)) * (.5 + .5 * n2);
+    const angle = Math.atan2(dir[2], dir[0]) + Math.PI;
+    const rays = .82 + .18 * noise(angle * 38, h * 3 + n1);
+    const vertical = smoothstep(.07, .2, h) * smoothstep(.48, .28, h);
+    let aurora = mix(green, teal, smoothstep(.2, .3, h + wave * .05) * .5);
+    aurora = mix(aurora, violet, smoothstep(.26, .44, h + wave * .06));
+    // Blend towards the aurora rather than adding it: added green over blue turns cyan.
+    return mix(color, aurora, curtain * rays * vertical * .62);
+  }, Math.acos(bandTop), Math.acos(bandBottom));
+  const bandNode = gltf.node({
+    name: "Aurora band",
+    mesh: gltf.mesh({ ...skyDome(bandRadius, 24, 128, Math.acos(bandTop), Math.acos(bandBottom)), material: gltf.material(gltf.texture(band)) }),
   });
+  // Lower stars sit on the band (it hides the dome there) and drift with it.
+  addStars(gltf, bandNode, bandRadius, { count: 380, seed: 917, minY: .2 });
+
+  const fogColor = hex("#c48abb"), albedo = hex("#eef0fb");
+  const ambient = hex("#5d6bb2"), sun = hex("#ffc4df").map(c => c * .3);
+  const light = [-1, 2, 2].map(v => v / 3);
+  const lit = (color, normal) => {
+    const diffuse = Math.max(0, normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2]);
+    return color.map((c, i) => c * (ambient[i] + sun[i] * diffuse));
+  };
+  const ground = groundDisc(radius, r => fogged(lit(albedo, [0, 1, 0]), fogColor, .012, r));
   gltf.node({ name: "Snowy ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
+
+  // Distant snowy peaks in night blue, fading into the rosy horizon haze.
+  const peaks = seeded(57), rock = hex("#2e3a78"), snowCap = hex("#d6dcf6");
+  const positions = [], colors = [];
+  const shade = (color, normal, distance) => fogged(lit(color, normal), fogColor, .011, distance);
+  for (let i = 0; i < 28; i++) {
+    const angle = i / 28 * Math.PI * 2 + (peaks() - .5) * .12;
+    const distance = 80 + peaks() * 14, height = 10 + peaks() * 16, r = 12 + peaks() * 10;
+    const yaw = peaks() * Math.PI * 2, s = SCENERY_SCALE;
+    const x = Math.cos(angle) * distance * s, z = Math.sin(angle) * distance * s;
+    cone(positions, colors, { x, z, baseY: -1 * s, height: height * s, bottom: r * s, top: .3 * s, yaw, color: rock, shade });
+    const capHeight = height * .55;
+    cone(positions, colors, { x, z, baseY: (height - capHeight - .9) * s, height: capHeight * s, bottom: r * .55 * s, top: .32 * s, yaw, color: snowCap, shade });
+  }
+  gltf.node({ name: "Mountain ring", mesh: gltf.mesh({ positions, colors, material: gltf.material() }) });
 
   // Shooting stars: a crossed pair of thin quads, already aligned with its direction of travel,
   // centred on its node. The app moves each one from start to end, then hides it for the rest of
@@ -442,7 +479,11 @@ export function northPoleSkyEnvironment() {
   const snowLayers = addSnow(gltf, { color: hex("#ffffff"), seed: 280 });
   return {
     glb: gltf.build(),
-    motion: { dome: { node: "Aurora sky", spinSeconds: 600 }, snow: snowLayers, shootingStars },
+    motion: {
+      dome: { node: "Aurora sky", spinSeconds: 600 },
+      aurora: { node: "Aurora band", spinSeconds: 1500, swayDegrees: 4, swaySeconds: 38 },
+      snow: snowLayers, shootingStars,
+    },
   };
 }
 

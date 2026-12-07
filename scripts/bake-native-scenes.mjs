@@ -7,6 +7,7 @@ import { villageGeometry } from "../prototype/web/assets/gingerbread-village.mjs
 import { animateVillage } from "../prototype/web/assets/santa-flight.mjs";
 import { recordPlayerGeometry } from "./record-player.mjs";
 import { candyLandSkyEnvironment, candySkyDome, northPoleSkyEnvironment, wizardSkyEnvironment } from "./sky-environments.mjs";
+import { unpackingGift } from "./gift-box.mjs";
 
 // The browser scene generator uses DOM geometry helpers while extracting a few reusable props.
 // Keep the native build dependency-free by providing the small subset needed by that generator.
@@ -217,6 +218,7 @@ for (const kind of ["academy", "candy"]) {
 await writeFile(join(output, "world-presentation.json"), JSON.stringify(metadata, null, 2));
 await writeFile(join(output, "record-player.glb"), recordPlayerGeometry());
 await writeFile(join(output, "candy-sky-360.glb"), candySkyDome());
+await writeFile(join(output, "unpacking-gift.glb"), unpackingGift());
 // Each Stage environment ships with a motion file: the app animates these nodes itself.
 for (const [name, environment] of [["stage-north-pole", northPoleSkyEnvironment], ["stage-wizard", wizardSkyEnvironment], ["stage-candyland", candyLandSkyEnvironment]]) {
   const { glb, motion } = environment();
