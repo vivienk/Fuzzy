@@ -666,7 +666,9 @@ private fun WorldVolume(
     val scope = rememberCoroutineScope()
     // A receiver starts with Santa's gift, then deliberately opens into the card world.
     var greeting by remember(island) { mutableStateOf(GreetingState(opened = false, lightsOn = true, kept = prefs.getBoolean("christmas_kept", false))) }
-    var editor by remember(island) { mutableStateOf(EditorState.restore(prefs.getString("message", null), prefs.getString("decorations", null), prefs.getBoolean("mail_read", false), prefs.getString("note_font", null), prefs.getString("note_to", null), prefs.getString("note_from", null))) }
+    // To/From belong to the card, like its music, so they carry across every world.
+    val cardPrefs = remember(context) { context.getSharedPreferences("fuzzy_card", Context.MODE_PRIVATE) }
+    var editor by remember(island) { mutableStateOf(EditorState.restore(prefs.getString("message", null), prefs.getString("decorations", null), prefs.getBoolean("mail_read", false), prefs.getString("note_font", null), cardPrefs.getString("note_to", null), cardPrefs.getString("note_from", null))) }
     var draft by remember(island) { mutableStateOf(editor.note) }
     // To/From are written straight into the card as they're typed, so the letter always shows them.
     // The fields keep exactly what's typed (spaces included); the card keeps the tidied name.
@@ -676,7 +678,7 @@ private fun WorldVolume(
         toDraft = to.take(NAME_LIMIT)
         fromDraft = from.take(NAME_LIMIT)
         editor = editor.withNames(toDraft, fromDraft)
-        prefs.edit().putString("note_to", editor.to).putString("note_from", editor.from).apply()
+        cardPrefs.edit().putString("note_to", editor.to).putString("note_from", editor.from).apply()
     }
     // Creator cards start as genuinely empty presents. A creator can write an idea or invite
     // Santa to suggest one; no preset is silently selected for a generated gift.
@@ -1603,7 +1605,7 @@ private fun WorldVolume(
                 AttachmentPanel(id = "title") {
                     Column(Modifier.width(850.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("fuzzy", color = Cocoa, fontWeight = FontWeight.Bold, fontSize = 38.sp)
-                        Text(if (creatorMode) island.title else "A Surprise Card from Santa", color = Cocoa, fontSize = 23.sp)
+                        Text(if (creatorMode) island.title else "A Surprise Card from ${editor.signature}", color = Cocoa, fontSize = 23.sp)
                     }
                 }
                 AttachmentPanel(id = "open-gift") {
@@ -1615,7 +1617,7 @@ private fun WorldVolume(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text("A gift from Santa", color = Cocoa, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(if (editor.to.isNotBlank()) "For ${editor.to}, from ${editor.signature}" else "A gift from ${editor.signature}", color = Cocoa, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Button(
                             onClick = {
                                 android.util.Log.i(TAG, "Open-gift button tapped")
