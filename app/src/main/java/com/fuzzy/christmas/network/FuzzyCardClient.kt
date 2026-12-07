@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val CARD_ENDPOINT = "https://fuzzy-preview.vercel.app/api/cards"
+private const val EMAIL_ENDPOINT = "https://fuzzy-preview.vercel.app/api/email"
 
 data class SharedFuzzyCard(val id: String, val shareUrl: String)
 
@@ -18,7 +19,18 @@ object FuzzyCardClient {
             .put("musicTrack", musicTrack)
             .put("snapshot", snapshot)
             .toString()
-        val connection = (URL(CARD_ENDPOINT).openConnection() as HttpURLConnection).apply {
+        val json = post(CARD_ENDPOINT, body, "Could not create a share link.")
+        SharedFuzzyCard(json.getString("id"), json.getString("shareUrl"))
+    }
+
+    /** Emails a wrapped card's link (with its To/From and note) to [email]. */
+    suspend fun email(cardId: String, email: String) = withContext(Dispatchers.IO) {
+        post(EMAIL_ENDPOINT, JSONObject().put("cardId", cardId).put("email", email).toString(), "The email couldn't be sent.")
+        Unit
+    }
+
+    private fun post(endpoint: String, body: String, fallbackError: String): JSONObject {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 30_000
@@ -28,11 +40,12 @@ object FuzzyCardClient {
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray()) }
-            val text = if (connection.responseCode in 200..299) connection.inputStream.bufferedReader().use { it.readText() }
-            else connection.errorStream?.bufferedReader()?.use { it.readText() } ?: "{\"error\":\"Could not create a share link.\"}"
-            val json = JSONObject(text)
-            if (connection.responseCode !in 200..299) error(json.optString("error", "Could not create a share link."))
-            SharedFuzzyCard(json.getString("id"), json.getString("shareUrl"))
+            val ok = connection.responseCode in 200..299
+            val text = if (ok) connection.inputStream.bufferedReader().use { it.readText() }
+            else connection.errorStream?.bufferedReader()?.use { it.readText() }
+            val json = runCatching { JSONObject(text.orEmpty()) }.getOrDefault(JSONObject())
+            if (!ok) error(json.optString("error", fallbackError))
+            return json
         } finally {
             connection.disconnect()
         }

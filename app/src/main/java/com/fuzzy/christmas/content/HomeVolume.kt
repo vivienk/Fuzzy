@@ -663,8 +663,18 @@ private fun WorldVolume(
     val scope = rememberCoroutineScope()
     // A receiver starts with Santa's gift, then deliberately opens into the card world.
     var greeting by remember(island) { mutableStateOf(GreetingState(opened = false, lightsOn = true, kept = prefs.getBoolean("christmas_kept", false))) }
-    var editor by remember(island) { mutableStateOf(EditorState.restore(prefs.getString("message", null), prefs.getString("decorations", null), prefs.getBoolean("mail_read", false), prefs.getString("note_font", null))) }
+    var editor by remember(island) { mutableStateOf(EditorState.restore(prefs.getString("message", null), prefs.getString("decorations", null), prefs.getBoolean("mail_read", false), prefs.getString("note_font", null), prefs.getString("note_to", null), prefs.getString("note_from", null))) }
     var draft by remember(island) { mutableStateOf(editor.note) }
+    // To/From are written straight into the card as they're typed, so the letter always shows them.
+    // The fields keep exactly what's typed (spaces included); the card keeps the tidied name.
+    var toDraft by remember(island) { mutableStateOf(editor.to) }
+    var fromDraft by remember(island) { mutableStateOf(editor.from) }
+    fun setNames(to: String = toDraft, from: String = fromDraft) {
+        toDraft = to.take(NAME_LIMIT)
+        fromDraft = from.take(NAME_LIMIT)
+        editor = editor.withNames(toDraft, fromDraft)
+        prefs.edit().putString("note_to", editor.to).putString("note_from", editor.from).apply()
+    }
     // Creator cards start as genuinely empty presents. A creator can write an idea or invite
     // Santa to suggest one; no preset is silently selected for a generated gift.
     val giftPrompts = remember(island) { mutableStateListOf("", "", "") }
@@ -672,6 +682,9 @@ private fun WorldVolume(
     // Temporary no-account sharing creates an immutable public card URL.  Keep it in the
     // creator session so its owner can copy it or return to the local preview.
     var sharedCardUrl by remember(island) { mutableStateOf<String?>(null) }
+    var sharedCardId by remember(island) { mutableStateOf<String?>(null) }
+    var emailing by remember(island) { mutableStateOf(false) }
+    var emailedTo by remember(island) { mutableStateOf<String?>(null) }
     var fontPickerExpanded by remember(island) { mutableStateOf(false) }
     var saving by remember(island) { mutableStateOf(false) }
     // A received card is read before it is explored. Closing the letter is the deliberate
@@ -1631,10 +1644,13 @@ private fun WorldVolume(
                 }
                 AttachmentPanel(id = "letter") {
                     Column(Modifier.width(760.dp).heightIn(max = 900.dp).clip(RoundedCornerShape(30.dp)).background(Color(0xFFFFFCF2)).border(2.dp, Color(0xFFE8D7BB), RoundedCornerShape(30.dp)).padding(34.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("A little note for you", color = Cranberry, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("Dear you,", color = Cocoa, fontFamily = FontFamily.Cursive, fontSize = 34.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                            Text("To: ${editor.greetingName}", color = Cranberry, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("From: ${editor.signature}", color = Cranberry, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Dear ${editor.greetingName},", color = Cocoa, fontFamily = FontFamily.Cursive, fontSize = 34.sp)
                         Text(editor.note, color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 30.sp, lineHeight = 45.sp)
-                        Text("With Christmas warmth,\nSanta", color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 27.sp, lineHeight = 38.sp)
+                        Text("With Christmas warmth,\n${editor.signature}", color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 27.sp, lineHeight = 38.sp)
                         Button(
                             onClick = { showLetter = false },
                             modifier = Modifier.fillMaxWidth().height(58.dp),
@@ -1716,8 +1732,12 @@ private fun WorldVolume(
                         openedReceiverGifts.clear()
                         giftsWrapped = false
                         sharedCardUrl = null
+                        sharedCardId = null
+                        emailedTo = null
                         previewingCard = false
                         editor = EditorState()
+                        // A new card is for someone new, but it's still from the same sender.
+                        setNames(to = "", from = fromDraft)
                         status = "Choose a theme for your new card."
                     }
                 }
@@ -1813,7 +1833,20 @@ private fun WorldVolume(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(if (creatorMode) "Create a snowy card" else "Someone is thinking of you.", color = Cocoa, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                        Text(if (creatorMode) "Choose a theme, then make three gifts for your card." else "A gift card from Santa. Tap any wrapped box to open its surprise.", color = Cocoa.copy(.72f), fontSize = 16.sp)
+                        if (creatorMode) {
+                            // Who the card is for and from — shown in the letter's greeting and sign-off.
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("To:", color = Cocoa, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
+                                TextField(value = toDraft, onValueChange = { setNames(to = it) }, modifier = Modifier.weight(1f), singleLine = true,
+                                    placeholder = { Text("Their name", color = Cocoa.copy(.45f), fontSize = 16.sp) }, textStyle = TextStyle(color = Cocoa, fontSize = 16.sp))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("From:", color = Cocoa, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
+                                TextField(value = fromDraft, onValueChange = { setNames(from = it) }, modifier = Modifier.weight(1f), singleLine = true,
+                                    placeholder = { Text("Your name", color = Cocoa.copy(.45f), fontSize = 16.sp) }, textStyle = TextStyle(color = Cocoa, fontSize = 16.sp))
+                            }
+                        }
+                        Text(if (creatorMode) "Choose a theme, then make three gifts for your card." else if (editor.from.isNotBlank()) "A gift card from ${editor.from}. Tap any wrapped box to open its surprise." else "A gift card from Santa. Tap any wrapped box to open its surprise.", color = Cocoa.copy(.72f), fontSize = 16.sp)
                         for (choice in WinterWorld.values()) {
                             Action(choice.title, enabled = choice != island && !saving && !loading) {
                                 // Keep the card's selected track while comparing worlds.
@@ -1867,7 +1900,7 @@ private fun WorldVolume(
                             Text("Choose music", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             musicChoices.forEach { choice -> Action((if (choice.asset == musicTrack) "✓ " else "") + choice.title) { selectMusic(choice) } }
                             Text("Share your card", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Wrap your gifts so they stay a surprise until opened, then paste the link into any email or message.", color = Cocoa.copy(.72f), fontSize = 14.sp)
+                            Text("Wrap your gifts so they stay a surprise until opened, then email it from here or copy the link.", color = Cocoa.copy(.72f), fontSize = 14.sp)
                             if (readySlots.size < 3) Text("Finish all three gifts before wrapping (${readySlots.size}/3 ready).", color = Cocoa.copy(.65f), fontSize = 14.sp)
                             Action(if (sharedCardUrl != null) "Gifts wrapped ✓" else "Wrap gift", enabled = readySlots.size == 3 && !saving && sharedCardUrl == null) {
                                 giftsWrapped = true
@@ -1880,6 +1913,8 @@ private fun WorldVolume(
                                 }
                                 val snapshot = JSONObject()
                                     .put("note", cardEditor.note)
+                                    .put("to", cardEditor.to)
+                                    .put("from", cardEditor.from)
                                     .put("noteFont", cardEditor.noteFont)
                                     .put("decorations", JSONArray(cardEditor.decorations))
                                     .put("giftPrompts", JSONArray(giftPrompts.toList()))
@@ -1890,6 +1925,7 @@ private fun WorldVolume(
                                         val shared = FuzzyCardClient.create(theme, musicTrack, snapshot)
                                         editor = cardEditor
                                         sharedCardUrl = shared.shareUrl
+                                        sharedCardId = shared.id
                                         status = "Your gifts are wrapped and your card link is ready."
                                     } catch (failure: Throwable) {
                                         status = failure.message ?: "Could not create a share link. Please try again."
@@ -1930,7 +1966,30 @@ private fun WorldVolume(
                                     }
                                 }
                             }
-                            Text("Email delivery will be connected next; this link works now without an account.", color = Cocoa.copy(.62f), fontSize = 13.sp)
+                            sharedCardId?.let { cardId ->
+                                Text("Email your card" + if (editor.to.isNotBlank()) " to ${editor.to}" else "", color = Cocoa, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                TextField(value = recipientEmail, onValueChange = { recipientEmail = it.trim().take(254) }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !emailing,
+                                    placeholder = { Text("name@example.com", color = Cocoa.copy(.45f), fontSize = 16.sp) }, textStyle = TextStyle(color = Cocoa, fontSize = 16.sp))
+                                Action(if (emailing) "Sending…" else if (emailedTo == recipientEmail && recipientEmail.isNotEmpty()) "Sent ✓" else "Send email",
+                                    enabled = !emailing && recipientEmail.contains('@') && emailedTo != recipientEmail) {
+                                    val address = recipientEmail
+                                    emailing = true
+                                    status = "Sending your card to $address…"
+                                    scope.launch {
+                                        try {
+                                            FuzzyCardClient.email(cardId, address)
+                                            emailedTo = address
+                                            status = "Your card is on its way to $address."
+                                            android.util.Log.i(TAG, "Card emailed")
+                                        } catch (failure: Throwable) {
+                                            status = failure.message ?: "The email couldn't be sent. Copy the link instead."
+                                            android.util.Log.w(TAG, "Card email failed: ${failure.message}")
+                                        } finally {
+                                            emailing = false
+                                        }
+                                    }
+                                }
+                            } ?: Text("After wrapping, you can email the card or copy its link.", color = Cocoa.copy(.62f), fontSize = 13.sp)
                             Text("Pinch-drag the island to turn it.", color = Cocoa.copy(.62f), fontSize = 14.sp)
                         }
                         if (error != null) Action("Retry") { error = null; loading = true; greeting = greeting.wrapAgain(); showLetter = false; attempt++ }

@@ -41,6 +41,16 @@ class EditorAndEffectsTest {
         val state = EditorState("See you soon ♡", listOf("reindeer", "gift"), true)
         assertEquals(state, EditorState.restore(state.note, state.decorations.joinToString(","), state.read))
     }
+    @Test fun toAndFromShapeTheLetterAndRoundTrip() {
+        val blank = EditorState()
+        assertEquals("you", blank.greetingName)
+        assertEquals("Santa", blank.signature)
+        val named = blank.withNames("  Mia \n Rose ", "V".repeat(60))
+        assertEquals("Mia Rose", named.to)
+        assertEquals(NAME_LIMIT, named.from.length)
+        assertEquals("Mia Rose", named.greetingName)
+        assertEquals(named, EditorState.restore(named.note, "", named.read, named.noteFont, named.to, named.from))
+    }
     @Test fun allEffectFramesRemainFiniteAndWithinOpacityBounds() {
         for (kind in listOf("glow", "spark", "smoke", "steam")) {
             for (tick in 0..1000) {
