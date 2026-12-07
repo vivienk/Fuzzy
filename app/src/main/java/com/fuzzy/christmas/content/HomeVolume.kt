@@ -1649,10 +1649,7 @@ private fun WorldVolume(
                 }
                 AttachmentPanel(id = "letter") {
                     Column(Modifier.width(760.dp).heightIn(max = 900.dp).clip(RoundedCornerShape(30.dp)).background(Color(0xFFFFFCF2)).border(2.dp, Color(0xFFE8D7BB), RoundedCornerShape(30.dp)).padding(34.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                            Text("To: ${editor.greetingName}", color = Cranberry, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("From: ${editor.signature}", color = Cranberry, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text("A little note for you", color = Cranberry, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("Dear ${editor.greetingName},", color = Cocoa, fontFamily = FontFamily.Cursive, fontSize = 34.sp)
                         Text(editor.note, color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 30.sp, lineHeight = 45.sp)
                         Text("With Christmas warmth,\n${editor.signature}", color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 27.sp, lineHeight = 38.sp)

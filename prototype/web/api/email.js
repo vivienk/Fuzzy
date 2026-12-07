@@ -22,10 +22,9 @@ function compose(card, link) {
   const to = name(snapshot.to, "you"), from = name(snapshot.from, "Santa");
   const note = String(snapshot.note || "").slice(0, 500);
   const subject = `${from === "Santa" ? "Someone" : from} sent you a Fuzzy Christmas card`;
-  const text = `To: ${to}\nFrom: ${from}\n\nDear ${to},\n\n${note}\n\nWith Christmas warmth,\n${from}\n\nOpen your card: ${link}\n`;
+  const text = `Dear ${to},\n\n${note}\n\nWith Christmas warmth,\n${from}\n\nOpen your card: ${link}\n`;
   const html = `<!doctype html><html><body style="margin:0;background:#f8f2e9;font-family:Georgia,serif;color:#49362f">
 <div style="max-width:560px;margin:32px auto;padding:32px;background:#fffcf2;border:2px solid #e8d7bb;border-radius:24px">
-<p style="margin:0 0 18px;font:700 14px system-ui,sans-serif;color:#a84e42">To: ${escape(to)} &nbsp;·&nbsp; From: ${escape(from)}</p>
 <p style="font-size:24px;margin:0 0 14px">Dear ${escape(to)},</p>
 <p style="font-size:19px;line-height:1.6;white-space:pre-wrap;margin:0 0 18px">${escape(note)}</p>
 <p style="font-size:18px;line-height:1.5;margin:0 0 26px">With Christmas warmth,<br>${escape(from)}</p>
