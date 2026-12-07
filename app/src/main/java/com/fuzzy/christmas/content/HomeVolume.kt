@@ -335,6 +335,8 @@ private class WorldScene(
     var playback: AnimationPlaybackController? = null
     private val activityPlaybacks = mutableListOf<AnimationPlaybackController>()
     val generatedGifts = mutableMapOf<Int, Entity>()
+    /** Tripo task behind each generated gift, so a shared card's web link can show the same gifts. */
+    val giftTasks = mutableMapOf<Int, String>()
 
     @MainThread
     fun playActivity(name: String): Boolean {
@@ -388,6 +390,7 @@ private class WorldScene(
         activityPlaybacks.clear()
         generatedGifts.values.forEach { entity -> if (entity.valid) { entity.removeFromParent(); entity.destroy() } }
         generatedGifts.clear()
+        giftTasks.clear()
         playback = null
         (retainedEntities.asReversed() + listOfNotNull(effectsRoot, sky, miniaturesRoot)).forEach { entity ->
             if (entity.valid) {
@@ -1041,6 +1044,7 @@ private fun WorldVolume(
                 scene.world.addChild(generated)
                 scene.generatedGifts[slot]?.let { old -> if (old.valid) { old.removeFromParent(); old.destroy() } }
                 scene.generatedGifts[slot] = generated
+                scene.giftTasks[slot] = task.taskId
                 save(editor, "Your Tripo gift is ready in Gift box ${slot + 1}.")
             } catch (failure: Throwable) {
                 android.util.Log.e(TAG, "Tripo gift generation failed", failure)
@@ -1923,6 +1927,7 @@ private fun WorldVolume(
                                     .put("decorations", JSONArray(cardEditor.decorations))
                                     .put("giftPrompts", JSONArray(giftPrompts.toList()))
                                     .put("generatedSlots", JSONArray(readySlots.toList()))
+                                    .put("giftTasks", JSONArray((0..2).map { currentScene?.giftTasks?.get(it).orEmpty() }))
                                 saving = true
                                 scope.launch {
                                     try {

@@ -9,7 +9,7 @@
   "rewrites": [
     {
       "source": "/card/:id",
-      "destination": "/tripo-island.html"
+      "destination": "/card.html"
     },
     {
       "source": "/",
