@@ -1106,7 +1106,8 @@ private fun WorldVolume(
             // Candy Land now has a real enclosing native sky dome. Do not place the old flat
             // backdrop card in front of it, or it would break the 360° illusion.
             attachmentEntities["backdrop"]?.enabled = opened && island != WinterWorld.Candy && !skyStageOpen
-            attachmentEntities["snowfall"]?.enabled = opened && currentScene != null
+            // The flat snow panel is only a fallback; the Stage brings real 3D snowfall around the viewer.
+            attachmentEntities["snowfall"]?.enabled = opened && currentScene != null && !skyStageOpen
             attachmentEntities["open-gift"]?.enabled = !opened && !loading && error == null
             entryGiftTarget.enabled = !opened && !loading && error == null
             // Fishing has its own compact in-world reel pill; other characters retain the shared bubble.

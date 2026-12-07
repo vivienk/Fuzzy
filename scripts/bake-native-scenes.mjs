@@ -217,9 +217,12 @@ for (const kind of ["academy", "candy"]) {
 await writeFile(join(output, "world-presentation.json"), JSON.stringify(metadata, null, 2));
 await writeFile(join(output, "record-player.glb"), recordPlayerGeometry());
 await writeFile(join(output, "candy-sky-360.glb"), candySkyDome());
-await writeFile(join(output, "stage-north-pole.glb"), northPoleSkyEnvironment());
-await writeFile(join(output, "stage-wizard.glb"), wizardSkyEnvironment());
-await writeFile(join(output, "stage-candyland.glb"), candyLandSkyEnvironment());
+// Each Stage environment ships with a motion file: the app animates these nodes itself.
+for (const [name, environment] of [["stage-north-pole", northPoleSkyEnvironment], ["stage-wizard", wizardSkyEnvironment], ["stage-candyland", candyLandSkyEnvironment]]) {
+  const { glb, motion } = environment();
+  await writeFile(join(output, name + ".glb"), glb);
+  await writeFile(join(output, name + ".json"), JSON.stringify(motion));
+}
 await copyFile(
   fileURLToPath(new URL("../prototype/web/assets/toymakers-workshop.mp3", import.meta.url)),
   join(output, "toymakers-workshop.mp3"),

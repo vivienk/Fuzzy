@@ -91,9 +91,8 @@ class GlbBuilder {
   texture(png) {
     this.json.images ??= [];
     this.json.textures ??= [];
-    this.json.samplers ??= [{ magFilter: 9729, minFilter: 9729, wrapS: 10497, wrapT: 33071 }];
     this.json.images.push({ bufferView: this.view(png), mimeType: "image/png" });
-    this.json.textures.push({ sampler: 0, source: this.json.images.length - 1 });
+    this.json.textures.push({ source: this.json.images.length - 1 });
     return this.json.textures.length - 1;
   }
   mesh({ positions, colors, uvs, indices, material }) {
@@ -105,21 +104,12 @@ class GlbBuilder {
     this.json.meshes.push({ primitives: [primitive] });
     return this.json.meshes.length - 1;
   }
-  node(node) {
+  node(node, parent) {
     this.json.nodes.push(node);
     const index = this.json.nodes.length - 1;
-    this.json.scenes[0].nodes.push(index);
+    if (parent === undefined) this.json.scenes[0].nodes.push(index);
+    else (this.json.nodes[parent].children ??= []).push(index);
     return index;
-  }
-  animation(name, node, path, times, values) {
-    this.json.animations ??= [];
-    const input = this.accessor(new Float32Array(times), "SCALAR");
-    const output = this.accessor(new Float32Array(values), path === "rotation" ? "VEC4" : "VEC3");
-    this.json.animations.push({
-      name,
-      samplers: [{ input, output, interpolation: "LINEAR" }],
-      channels: [{ sampler: 0, target: { node, path } }],
-    });
   }
   build() {
     const binary = Buffer.concat(this.parts);
@@ -163,15 +153,22 @@ const srgbToLinear = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 const hex = value => [1, 3, 5].map(i => srgbToLinear(parseInt(value.slice(i, i + 2), 16) / 255));
 
 // Paints an equirectangular texture whose rows run from zenith to nadir, matching skyDome().
+// Only smooth content belongs here (gradients, aurora, clouds): it stays soft when the headset
+// magnifies the texture, whereas hard-edged detail like stars turns into visible squares.
+// Triangular dither hides 8-bit banding in the dark night gradient.
 function paintSky(width, height, shade) {
   const rgb = new Uint8Array(width * height * 3);
+  const random = seeded(width + height);
   for (let row = 0; row < height; row++) {
     const phi = (row + .5) / height * Math.PI;
     for (let column = 0; column < width; column++) {
       const theta = (column + .5) / width * Math.PI * 2;
       const color = shade([Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)]);
       const offset = (row * width + column) * 3;
-      for (let channel = 0; channel < 3; channel++) rgb[offset + channel] = Math.round(clamp01(color[channel]) * 255);
+      for (let channel = 0; channel < 3; channel++) {
+        const dither = random() + random() - 1;
+        rgb[offset + channel] = Math.round(Math.min(255, Math.max(0, clamp01(color[channel]) * 255 + dither)));
+      }
     }
   }
   return encodePng(width, height, rgb);
@@ -194,15 +191,32 @@ function skyDome(radius, rings = 48, slices = 96) {
   return { positions, uvs, indices };
 }
 
-// A slow yaw turns static texture detail (clouds, aurora ribbons) into gentle drift.
-function addDomeDrift(gltf, node, seconds) {
-  const times = [], values = [];
-  for (let step = 0; step <= 4; step++) {
-    const half = step * Math.PI / 4;
-    times.push(step * seconds / 4);
-    values.push(0, Math.sin(half), 0, Math.cos(half));
+// Stars are tiny four-point diamonds on the inside of the dome, so they stay crisp at any
+// texture resolution. A few brighter, bluer stars give the field some depth.
+function addStars(gltf, parent, radius, { count, seed, minY }) {
+  const random = seeded(seed);
+  const positions = [], colors = [], indices = [];
+  const distance = radius * .985;
+  for (let star = 0; star < count; star++) {
+    const y = minY + (1 - minY) * Math.sqrt(random());
+    const theta = random() * Math.PI * 2, radial = Math.sqrt(1 - y * y);
+    const center = [Math.cos(theta) * radial * distance, y * distance, Math.sin(theta) * radial * distance];
+    // Tangent axes of the sphere at this point.
+    const east = [-Math.sin(theta), 0, Math.cos(theta)];
+    const north = [-y * Math.cos(theta), radial, -y * Math.sin(theta)];
+    const bright = random() < .08;
+    const size = distance * (bright ? .0042 : .0018 + random() * .0016);
+    const glow = bright ? 1 : .45 + random() * .45;
+    const tint = random() < .3 ? [.78, .88, 1] : [1, 1, 1];
+    const color = tint.map(c => srgbToLinear(c * glow));
+    const base = positions.length / 3;
+    for (const [e, n] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      positions.push(...center.map((c, i) => c + (east[i] * e + north[i] * n) * size));
+      colors.push(...color, 1);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  gltf.animation("Sky drift", node, "rotation", times, values);
+  gltf.node({ name: "Stars", mesh: gltf.mesh({ positions, colors, indices, material: gltf.material() }) }, parent);
 }
 
 function groundDisc(radius, colorAt) {
@@ -230,15 +244,23 @@ const fogged = (color, fogColor, density, distance) =>
   mix(color, fogColor, 1 - Math.exp(-((density * distance / SCENERY_SCALE) ** 2)));
 
 // Opaque octahedral flakes look round from any angle without transparent materials. Each layer
-// holds two identical 22 m columns and falls exactly one column per loop, so the restart is seamless.
+// holds two identical 22 m columns; the app lowers it by exactly one column per loop, so the
+// restart is seamless. Half the flakes fall close around the viewer so the snow reads as 3D.
 function addSnow(gltf, { color, radius, seed }) {
   const random = seeded(seed);
   const material = gltf.material();
   const height = 22;
-  [1.0, 1.35, 1.7, 2.1].forEach((speed, layer) => {
+  return [1.0, 1.35, 1.7, 2.1].map((speed, layer) => {
     const positions = [], colors = [], indices = [];
-    for (let flake = 0; flake < 80; flake++) {
-      const x = (random() - .5) * 45, y = random() * height, z = (random() - .5) * 45;
+    for (let flake = 0; flake < 150; flake++) {
+      let x, z;
+      if (flake % 2) {
+        x = (random() - .5) * 45; z = (random() - .5) * 45;
+      } else {
+        const angle = random() * Math.PI * 2, distance = .9 + random() * 7;
+        x = Math.cos(angle) * distance; z = Math.sin(angle) * distance;
+      }
+      const y = random() * height;
       const r = radius[0] + random() * radius[1];
       for (const lift of [0, height]) {
         const base = positions.length / 3;
@@ -251,14 +273,9 @@ function addSnow(gltf, { color, radius, seed }) {
         }
       }
     }
-    const node = gltf.node({ name: `Snow ${layer}`, mesh: gltf.mesh({ positions, colors, indices, material }) });
-    const period = height / speed, times = [], values = [];
-    for (let step = 0; step <= 24; step++) {
-      const t = step / 24;
-      times.push(t * period);
-      values.push(Math.sin(t * Math.PI * 2 * 3 + layer) * .25, -height * t, 0);
-    }
-    gltf.animation(`Snowfall ${layer}`, node, "translation", times, values);
+    const name = `Snow ${layer}`;
+    gltf.node({ name, mesh: gltf.mesh({ positions, colors, indices, material }) });
+    return { node: name, speed, height, sway: .25, phase: layer };
   });
 }
 
@@ -288,7 +305,7 @@ export function wizardSkyEnvironment() {
   const gltf = new GlbBuilder("Fuzzy Wizard overcast mountains 360");
   const radius = 120 * SCENERY_SCALE;
   const horizonMist = [.68, .71, .74], midGrey = [.50, .54, .58], zenithSlate = [.36, .40, .44];
-  const sky = paintSky(1024, 512, dir => {
+  const sky = paintSky(2048, 1024, dir => {
     const h = clamp01(dir[1]);
     let color = mix(horizonMist, midGrey, smoothstep(0, .35, h));
     color = mix(color, zenithSlate, smoothstep(.35, .95, h));
@@ -299,8 +316,7 @@ export function wizardSkyEnvironment() {
     }
     return color;
   });
-  const dome = gltf.node({ name: "Overcast sky", mesh: gltf.mesh({ ...skyDome(radius), material: gltf.material(gltf.texture(sky)) }) });
-  addDomeDrift(gltf, dome, 900);
+  gltf.node({ name: "Overcast sky", mesh: gltf.mesh({ ...skyDome(radius), material: gltf.material(gltf.texture(sky)) }) });
 
   const fogColor = hex("#adb4bc");
   // The reference fog (0.020) all but erases the green slopes; 0.012 keeps the snow caps readable.
@@ -330,15 +346,18 @@ export function wizardSkyEnvironment() {
     });
   }
   gltf.node({ name: "Mountain ring", mesh: gltf.mesh({ positions, colors, material: gltf.material() }) });
-  addSnow(gltf, { color: hex("#e8edf2"), radius: [.03, .035], seed: 320 });
-  return gltf.build();
+  const snowLayers = addSnow(gltf, { color: hex("#e8edf2"), radius: [.03, .035], seed: 320 });
+  return {
+    glb: gltf.build(),
+    motion: { dome: { node: "Overcast sky", spinSeconds: 900 }, snow: snowLayers, shootingStars: [] },
+  };
 }
 
 export function northPoleSkyEnvironment() {
   const gltf = new GlbBuilder("Fuzzy North Pole aurora 360");
   const radius = 110 * SCENERY_SCALE;
   const green = [.1, .98, .58], purple = [.55, .15, .92], magentaPink = [.95, .22, .65];
-  const sky = paintSky(3072, 1536, dir => {
+  const sky = paintSky(4096, 2048, dir => {
     const color = mix([.01, .02, .07], [0, .005, .025], Math.max(dir[1], 0));
     if (dir[1] > .04) {
       const u = dir[0] / (dir[1] + .35), v = dir[2] / (dir[1] + .35);
@@ -353,15 +372,10 @@ export function northPoleSkyEnvironment() {
       const strength = (ribbon * .95 + secondary * .35) * verticalFade;
       for (let i = 0; i < 3; i++) color[i] += aurora[i] * strength;
     }
-    if (dir[1] > .08) {
-      const scale = 280 / (dir[1] + 1);
-      const star = hash(Math.floor(dir[0] * scale), Math.floor(dir[2] * scale)) ** 38 * .95;
-      for (let i = 0; i < 3; i++) color[i] += star;
-    }
     return color;
   });
   const dome = gltf.node({ name: "Aurora sky", mesh: gltf.mesh({ ...skyDome(radius, 64, 128), material: gltf.material(gltf.texture(sky)) }) });
-  addDomeDrift(gltf, dome, 600);
+  addStars(gltf, dome, radius, { count: 1400, seed: 911, minY: .08 });
 
   const fogColor = hex("#051122"), albedo = hex("#d6ecf7");
   const ambient = hex("#324c75").map(c => c * .75), auroraLight = hex("#48e5a3");
@@ -373,12 +387,13 @@ export function northPoleSkyEnvironment() {
   });
   gltf.node({ name: "Snowy ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
 
-  // Shooting stars: a crossed pair of thin quads streaks along a fixed path, then hides at zero
-  // scale for the rest of its loop. Different loop lengths keep the four from syncing up.
+  // Shooting stars: a crossed pair of thin quads, already aligned with its direction of travel,
+  // centred on its node. The app moves each one from start to end, then hides it for the rest of
+  // its loop. Different loop lengths keep the four from syncing up.
   const random = seeded(4);
   const streakMaterial = gltf.material();
   const streakColor = hex("#e6f4ff");
-  [7.5, 9.5, 11.5, 13.5].forEach((period, index) => {
+  const shootingStars = [7.5, 9.5, 11.5, 13.5].map((period, index) => {
     const angle = random() * Math.PI * 2, distance = (55 + random() * 20) * SCENERY_SCALE;
     const start = [Math.cos(angle) * distance, (38 + random() * 22) * SCENERY_SCALE, Math.sin(angle) * distance];
     const tangent = [-Math.sin(angle), -.45, Math.cos(angle)];
@@ -386,32 +401,30 @@ export function northPoleSkyEnvironment() {
     tangent.forEach((v, i) => { tangent[i] = v / length; });
     const travel = 38 * SCENERY_SCALE;
     const end = start.map((v, i) => v + tangent[i] * travel);
-    const half = 2.25 * SCENERY_SCALE, width = .06;
+    const half = 2.25 * SCENERY_SCALE, width = .09;
+    // Two unit vectors perpendicular to the tangent give the streak its width in both planes.
+    const side = [tangent[2], 0, -tangent[0]].map(v => v / Math.hypot(tangent[0], tangent[2]));
+    const lift = [
+      tangent[1] * side[2] - tangent[2] * side[1],
+      tangent[2] * side[0] - tangent[0] * side[2],
+      tangent[0] * side[1] - tangent[1] * side[0],
+    ];
+    const point = (along, across, axis) => tangent.map((t, i) => t * along + axis[i] * across);
     const positions = [
-      -width, -half, 0, width, -half, 0, width, half, 0, -width, half, 0,
-      0, -half, -width, 0, -half, width, 0, half, width, 0, half, -width,
+      ...point(-half, -width, side), ...point(-half, width, side), ...point(half, width, side), ...point(half, -width, side),
+      ...point(-half, -width, lift), ...point(-half, width, lift), ...point(half, width, lift), ...point(half, -width, lift),
     ];
     const colors = Array.from({ length: 8 }, () => [...streakColor, 1]).flat();
     const indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
-    // Rotate the streak's +Y axis onto its direction of travel.
-    const axis = [tangent[2], 0, -tangent[0]];
-    const w = 1 + tangent[1];
-    const norm = Math.hypot(...axis, w);
-    const node = gltf.node({
-      name: `Shooting star ${index}`,
-      mesh: gltf.mesh({ positions, colors, indices, material: streakMaterial }),
-      rotation: [...axis.map(v => v / norm), w / norm],
-      translation: start,
-      scale: [0, 0, 0],
-    });
-    const delay = 1 + random() * (period - 3), flight = .9;
-    const scaleKeys = [[0, 0], [delay, 0], [delay + .12, 1], [delay + flight - .2, 1], [delay + flight, 0], [period, 0]];
-    gltf.animation(`Shooting star ${index} glow`, node, "scale", scaleKeys.map(([t]) => t), scaleKeys.flatMap(([, s]) => [s, s, s]));
-    const moveKeys = [[0, start], [delay, start], [delay + flight, end], [period, end]];
-    gltf.animation(`Shooting star ${index} path`, node, "translation", moveKeys.map(([t]) => t), moveKeys.flatMap(([, p]) => p));
+    const name = `Shooting star ${index}`;
+    gltf.node({ name, mesh: gltf.mesh({ positions, colors, indices, material: streakMaterial }), scale: [0, 0, 0] });
+    return { node: name, start, end, delay: 1 + random() * (period - 3), flight: .9, period };
   });
-  addSnow(gltf, { color: hex("#ffffff"), radius: [.035, .04], seed: 280 });
-  return gltf.build();
+  const snowLayers = addSnow(gltf, { color: hex("#ffffff"), radius: [.035, .04], seed: 280 });
+  return {
+    glb: gltf.build(),
+    motion: { dome: { node: "Aurora sky", spinSeconds: 600 }, snow: snowLayers, shootingStars },
+  };
 }
 
 // Pastel Candy Land dome: pink horizon, rose mid-sky, lavender zenith, cotton-candy cloud puffs
@@ -490,6 +503,9 @@ export function candyLandSkyEnvironment() {
   gltf.node({ name: "Candy Land sky", mesh: gltf.mesh({ ...candyDomeGeometry(radius), material: gltf.material() }) });
   const ground = groundDisc(radius, r => mix(hex("#fff1f6"), [1.0, .76, .87], smoothstep(4, radius, r)));
   gltf.node({ name: "Sugar snow ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
-  addSnow(gltf, { color: hex("#fffafc"), radius: [.03, .035], seed: 77 });
-  return gltf.build();
+  const snowLayers = addSnow(gltf, { color: hex("#fffafc"), radius: [.03, .035], seed: 77 });
+  return {
+    glb: gltf.build(),
+    motion: { dome: { node: "Candy Land sky", spinSeconds: 900 }, snow: snowLayers, shootingStars: [] },
+  };
 }
