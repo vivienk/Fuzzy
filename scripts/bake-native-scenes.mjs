@@ -6,6 +6,7 @@ import { stationWorld } from "../prototype/web/assets/world-gift-stations.mjs";
 import { villageGeometry } from "../prototype/web/assets/gingerbread-village.mjs";
 import { animateVillage } from "../prototype/web/assets/santa-flight.mjs";
 import { recordPlayerGeometry } from "./record-player.mjs";
+import { candyLandSkyEnvironment, candySkyDome, northPoleSkyEnvironment, wizardSkyEnvironment } from "./sky-environments.mjs";
 
 // The browser scene generator uses DOM geometry helpers while extracting a few reusable props.
 // Keep the native build dependency-free by providing the small subset needed by that generator.
@@ -189,110 +190,6 @@ function liftNamedAnimatedNode(data, name, height) {
   return offsetAnimationTranslation(data, nodeIndex, [0, height, 0]);
 }
 
-// Candy Land needs an actual environment, not the former flat background card.  This creates
-// an inward-facing, vertex-coloured dome with a pastel pink horizon, rose mid-sky, lavender
-// zenith, cotton-candy cloud clusters, and a light scatter of stars.  It stays dependency-free
-// so the Android bake remains repeatable offline.
-function candySkyDome() {
-  const positions = [], colors = [], indices = [];
-  const pushVertex = (x, y, z, color) => {
-    positions.push(x, y, z);
-    colors.push(...color);
-    return positions.length / 3 - 1;
-  };
-  const mix = (a, b, t) => a.map((value, index) => value + (b[index] - value) * t);
-  const horizon = [1.0, .76, .87, 1];
-  const rose = [.96, .56, .78, 1];
-  const lavender = [.58, .36, .68, 1];
-  const radius = 22, rings = 24, slices = 56;
-  for (let ring = 0; ring <= rings; ring++) {
-    const phi = ring / rings * Math.PI;
-    const y = Math.cos(phi), radial = Math.sin(phi);
-    const up = Math.max(0, y);
-    const color = up < .35 ? mix(horizon, rose, up / .35) : mix(rose, lavender, (up - .35) / .65);
-    for (let slice = 0; slice <= slices; slice++) {
-      const theta = slice / slices * Math.PI * 2;
-      pushVertex(Math.cos(theta) * radial * radius, y * radius, Math.sin(theta) * radial * radius, color);
-    }
-  }
-  for (let ring = 0; ring < rings; ring++) for (let slice = 0; slice < slices; slice++) {
-    const a = ring * (slices + 1) + slice, b = a + slices + 1;
-    // Reverse winding: this is viewed from within the dome.
-    indices.push(a, b, a + 1, a + 1, b, b + 1);
-  }
-  // Low-poly cloud puffs sit just inside the dome at different bearings. They make the sky
-  // feel spatial without relying on fragile transparent materials on PICO OS 6.
-  const cloudColors = [[1, .84, .92, 1], [1, .90, .96, 1], [.97, .84, 1, 1], [1, .91, .86, 1]];
-  for (let cloud = 0; cloud < 18; cloud++) {
-    const theta = cloud * 2.3999632297;
-    const elevation = .10 + (cloud % 5) * .075;
-    const distance = 17.5 + (cloud % 3) * .45;
-    const center = [Math.cos(theta) * distance, 2.0 + elevation * 14, Math.sin(theta) * distance];
-    const right = [-Math.sin(theta), 0, Math.cos(theta)], up = [0, 1, 0];
-    const puffCount = 3 + cloud % 3;
-    for (let puff = 0; puff < puffCount; puff++) {
-      const offset = (puff - (puffCount - 1) / 2) * .72;
-      const r = .55 + (puff % 2) * .16;
-      const cx = center[0] + right[0] * offset, cy = center[1] + (puff % 2) * .12, cz = center[2] + right[2] * offset;
-      const base = positions.length / 3;
-      const color = cloudColors[(cloud + puff) % cloudColors.length];
-      // A six-sided disc faces the centre of the card.
-      pushVertex(cx, cy, cz, color);
-      for (let n = 0; n < 6; n++) {
-        const angle = n / 6 * Math.PI * 2;
-        pushVertex(cx + right[0] * Math.cos(angle) * r, cy + Math.sin(angle) * r * .62, cz + right[2] * Math.cos(angle) * r, color);
-      }
-      for (let n = 0; n < 6; n++) indices.push(base, base + 1 + n, base + 1 + ((n + 1) % 6));
-    }
-  }
-  // Small upper-sky stars are part of the dome, so they remain visible whichever way the user looks.
-  for (let star = 0; star < 76; star++) {
-    const theta = star * 2.3999632297, y = 5 + (star % 11) * 1.05, distance = Math.sqrt(Math.max(20, radius * radius - y * y)) - .08;
-    const cx = Math.cos(theta) * distance, cz = Math.sin(theta) * distance, right = [-Math.sin(theta), 0, Math.cos(theta)];
-    const r = star % 7 === 0 ? .105 : .052;
-    const base = positions.length / 3;
-    const white = [1, .97, .99, .9];
-    pushVertex(cx - right[0] * r, y - r, cz - right[2] * r, white);
-    pushVertex(cx + right[0] * r, y - r, cz + right[2] * r, white);
-    pushVertex(cx + right[0] * r, y + r, cz + right[2] * r, white);
-    pushVertex(cx - right[0] * r, y + r, cz - right[2] * r, white);
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  const positionBytes = Buffer.from(new Float32Array(positions).buffer);
-  const colorBytes = Buffer.from(new Float32Array(colors).buffer);
-  const indexBytes = Buffer.from(new Uint32Array(indices).buffer);
-  const align = value => (value + 3) & ~3;
-  const positionOffset = 0, colorOffset = align(positionBytes.length), indexOffset = align(colorOffset + colorBytes.length);
-  const binary = Buffer.alloc(align(indexOffset + indexBytes.length));
-  positionBytes.copy(binary, positionOffset); colorBytes.copy(binary, colorOffset); indexBytes.copy(binary, indexOffset);
-  const json = Buffer.from(JSON.stringify({
-    asset: { version: "2.0", generator: "Fuzzy Candy Land 360 sky" },
-    extensionsUsed: ["KHR_materials_unlit"],
-    scenes: [{ nodes: [0] }], scene: 0,
-    nodes: [{ name: "Candy Land 360 sky", mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 }, indices: 2, material: 0 }] }],
-    materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 1 }, doubleSided: true, extensions: { KHR_materials_unlit: {} } }],
-    buffers: [{ byteLength: binary.length }],
-    bufferViews: [
-      { buffer: 0, byteOffset: positionOffset, byteLength: positionBytes.length, target: 34962 },
-      { buffer: 0, byteOffset: colorOffset, byteLength: colorBytes.length, target: 34962 },
-      { buffer: 0, byteOffset: indexOffset, byteLength: indexBytes.length, target: 34963 },
-    ],
-    accessors: [
-      { bufferView: 0, componentType: 5126, count: positions.length / 3, type: "VEC3" },
-      { bufferView: 1, componentType: 5126, count: colors.length / 4, type: "VEC4" },
-      { bufferView: 2, componentType: 5125, count: indices.length, type: "SCALAR" },
-    ],
-  }));
-  const jsonChunk = Buffer.concat([json, Buffer.alloc(align(json.length) - json.length, 0x20)]);
-  const binChunk = Buffer.concat([binary, Buffer.alloc(align(binary.length) - binary.length)]);
-  const glb = Buffer.alloc(12 + 8 + jsonChunk.length + 8 + binChunk.length);
-  glb.writeUInt32LE(0x46546c67, 0); glb.writeUInt32LE(2, 4); glb.writeUInt32LE(glb.length, 8);
-  glb.writeUInt32LE(jsonChunk.length, 12); glb.writeUInt32LE(0x4e4f534a, 16); jsonChunk.copy(glb, 20);
-  const binHeader = 20 + jsonChunk.length; glb.writeUInt32LE(binChunk.length, binHeader); glb.writeUInt32LE(0x004e4942, binHeader + 4); binChunk.copy(glb, binHeader + 8);
-  return glb;
-}
-
 const metadata = [];
 const villageSource = URL.createObjectURL(new Blob([await villageGeometry(true)], { type: "model/gltf-binary" }));
 let animatedVillage;
@@ -320,6 +217,9 @@ for (const kind of ["academy", "candy"]) {
 await writeFile(join(output, "world-presentation.json"), JSON.stringify(metadata, null, 2));
 await writeFile(join(output, "record-player.glb"), recordPlayerGeometry());
 await writeFile(join(output, "candy-sky-360.glb"), candySkyDome());
+await writeFile(join(output, "stage-north-pole.glb"), northPoleSkyEnvironment());
+await writeFile(join(output, "stage-wizard.glb"), wizardSkyEnvironment());
+await writeFile(join(output, "stage-candyland.glb"), candyLandSkyEnvironment());
 await copyFile(
   fileURLToPath(new URL("../prototype/web/assets/toymakers-workshop.mp3", import.meta.url)),
   join(output, "toymakers-workshop.mp3"),

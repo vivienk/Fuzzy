@@ -1,0 +1,495 @@
+// Full-immersion 360° environments for the PICO sky Stage. Coordinates are metres around the
+// viewer with the floor at y = 0. Only features already proven on PICO OS 6 are used: unlit
+// opaque materials, vertex colours, embedded PNG textures and looping node TRS animation.
+import { deflateSync } from "node:zlib";
+
+// Scenery is authored at half the reference scale so the dome stays well inside the far clip
+// plane; uniform scaling leaves every angular size unchanged. Snow stays at true scale.
+const SCENERY_SCALE = .5;
+
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type, data) {
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const out = Buffer.alloc(body.length + 8);
+  out.writeUInt32BE(data.length, 0);
+  body.copy(out, 4);
+  out.writeUInt32BE(crc32(body), body.length + 4);
+  return out;
+}
+function encodePng(width, height, rgb) {
+  const stride = width * 3;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) Buffer.from(rgb.buffer, y * stride, stride).copy(raw, y * (stride + 1) + 1);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; header[9] = 2;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(raw, { level: 9 })),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+class GlbBuilder {
+  constructor(generator) {
+    this.json = {
+      asset: { version: "2.0", generator },
+      extensionsUsed: ["KHR_materials_unlit"],
+      scenes: [{ nodes: [] }], scene: 0,
+      nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], buffers: [{ byteLength: 0 }],
+    };
+    this.parts = [];
+    this.length = 0;
+  }
+  view(bytes, target) {
+    const byteOffset = this.length;
+    const pad = (4 - bytes.length % 4) % 4;
+    this.parts.push(bytes, Buffer.alloc(pad));
+    this.length += bytes.length + pad;
+    this.json.bufferViews.push({ buffer: 0, byteOffset, byteLength: bytes.length, ...(target ? { target } : {}) });
+    return this.json.bufferViews.length - 1;
+  }
+  accessor(array, type, target) {
+    const size = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type];
+    const accessor = {
+      bufferView: this.view(Buffer.from(array.buffer, array.byteOffset, array.byteLength), target),
+      componentType: array instanceof Uint32Array ? 5125 : 5126,
+      count: array.length / size,
+      type,
+    };
+    if (array instanceof Float32Array) {
+      accessor.min = Array(size).fill(Infinity);
+      accessor.max = Array(size).fill(-Infinity);
+      array.forEach((value, index) => {
+        accessor.min[index % size] = Math.min(accessor.min[index % size], value);
+        accessor.max[index % size] = Math.max(accessor.max[index % size], value);
+      });
+    }
+    this.json.accessors.push(accessor);
+    return this.json.accessors.length - 1;
+  }
+  material(texture) {
+    this.json.materials.push({
+      doubleSided: true,
+      alphaMode: "OPAQUE",
+      extensions: { KHR_materials_unlit: {} },
+      pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 1, ...(texture === undefined ? {} : { baseColorTexture: { index: texture } }) },
+    });
+    return this.json.materials.length - 1;
+  }
+  texture(png) {
+    this.json.images ??= [];
+    this.json.textures ??= [];
+    this.json.samplers ??= [{ magFilter: 9729, minFilter: 9729, wrapS: 10497, wrapT: 33071 }];
+    this.json.images.push({ bufferView: this.view(png), mimeType: "image/png" });
+    this.json.textures.push({ sampler: 0, source: this.json.images.length - 1 });
+    return this.json.textures.length - 1;
+  }
+  mesh({ positions, colors, uvs, indices, material }) {
+    const attributes = { POSITION: this.accessor(new Float32Array(positions), "VEC3", 34962) };
+    if (colors) attributes.COLOR_0 = this.accessor(new Float32Array(colors), "VEC4", 34962);
+    if (uvs) attributes.TEXCOORD_0 = this.accessor(new Float32Array(uvs), "VEC2", 34962);
+    const primitive = { attributes, material };
+    if (indices) primitive.indices = this.accessor(new Uint32Array(indices), "SCALAR", 34963);
+    this.json.meshes.push({ primitives: [primitive] });
+    return this.json.meshes.length - 1;
+  }
+  node(node) {
+    this.json.nodes.push(node);
+    const index = this.json.nodes.length - 1;
+    this.json.scenes[0].nodes.push(index);
+    return index;
+  }
+  animation(name, node, path, times, values) {
+    this.json.animations ??= [];
+    const input = this.accessor(new Float32Array(times), "SCALAR");
+    const output = this.accessor(new Float32Array(values), path === "rotation" ? "VEC4" : "VEC3");
+    this.json.animations.push({
+      name,
+      samplers: [{ input, output, interpolation: "LINEAR" }],
+      channels: [{ sampler: 0, target: { node, path } }],
+    });
+  }
+  build() {
+    const binary = Buffer.concat(this.parts);
+    this.json.buffers[0].byteLength = binary.length;
+    const json = Buffer.from(JSON.stringify(this.json));
+    const jsonChunk = Buffer.concat([json, Buffer.alloc((4 - json.length % 4) % 4, 0x20)]);
+    const glb = Buffer.alloc(28 + jsonChunk.length + binary.length);
+    glb.writeUInt32LE(0x46546c67, 0); glb.writeUInt32LE(2, 4); glb.writeUInt32LE(glb.length, 8);
+    glb.writeUInt32LE(jsonChunk.length, 12); glb.writeUInt32LE(0x4e4f534a, 16); jsonChunk.copy(glb, 20);
+    const binHeader = 20 + jsonChunk.length;
+    glb.writeUInt32LE(binary.length, binHeader); glb.writeUInt32LE(0x004e4942, binHeader + 4);
+    binary.copy(glb, binHeader + 8);
+    return glb;
+  }
+}
+
+// Deterministic randomness keeps the generated assets byte-stable between builds.
+function seeded(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const fract = value => value - Math.floor(value);
+const clamp01 = value => Math.min(1, Math.max(0, value));
+const smoothstep = (edge0, edge1, x) => {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+};
+const mix = (a, b, t) => a.map((value, index) => value + (b[index] - value) * t);
+const hash = (x, y) => fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123);
+function noise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy * (1 - ux) + (d - b) * ux * uy;
+}
+const srgbToLinear = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+const hex = value => [1, 3, 5].map(i => srgbToLinear(parseInt(value.slice(i, i + 2), 16) / 255));
+
+// Paints an equirectangular texture whose rows run from zenith to nadir, matching skyDome().
+function paintSky(width, height, shade) {
+  const rgb = new Uint8Array(width * height * 3);
+  for (let row = 0; row < height; row++) {
+    const phi = (row + .5) / height * Math.PI;
+    for (let column = 0; column < width; column++) {
+      const theta = (column + .5) / width * Math.PI * 2;
+      const color = shade([Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)]);
+      const offset = (row * width + column) * 3;
+      for (let channel = 0; channel < 3; channel++) rgb[offset + channel] = Math.round(clamp01(color[channel]) * 255);
+    }
+  }
+  return encodePng(width, height, rgb);
+}
+
+function skyDome(radius, rings = 48, slices = 96) {
+  const positions = [], uvs = [], indices = [];
+  for (let ring = 0; ring <= rings; ring++) {
+    const phi = ring / rings * Math.PI;
+    for (let slice = 0; slice <= slices; slice++) {
+      const theta = slice / slices * Math.PI * 2;
+      positions.push(Math.sin(phi) * Math.cos(theta) * radius, Math.cos(phi) * radius, Math.sin(phi) * Math.sin(theta) * radius);
+      uvs.push(slice / slices, ring / rings);
+    }
+  }
+  for (let ring = 0; ring < rings; ring++) for (let slice = 0; slice < slices; slice++) {
+    const a = ring * (slices + 1) + slice, b = a + slices + 1;
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  return { positions, uvs, indices };
+}
+
+// A slow yaw turns static texture detail (clouds, aurora ribbons) into gentle drift.
+function addDomeDrift(gltf, node, seconds) {
+  const times = [], values = [];
+  for (let step = 0; step <= 4; step++) {
+    const half = step * Math.PI / 4;
+    times.push(step * seconds / 4);
+    values.push(0, Math.sin(half), 0, Math.cos(half));
+  }
+  gltf.animation("Sky drift", node, "rotation", times, values);
+}
+
+function groundDisc(radius, colorAt) {
+  const positions = [], colors = [], indices = [];
+  const rings = 28, slices = 72;
+  positions.push(0, 0, 0); colors.push(...colorAt(0), 1);
+  for (let ring = 1; ring <= rings; ring++) {
+    const r = radius * (ring / rings) ** 1.6;
+    for (let slice = 0; slice < slices; slice++) {
+      const theta = slice / slices * Math.PI * 2;
+      positions.push(Math.cos(theta) * r, 0, Math.sin(theta) * r);
+      colors.push(...colorAt(r), 1);
+    }
+  }
+  for (let slice = 0; slice < slices; slice++) indices.push(0, 1 + (slice + 1) % slices, 1 + slice);
+  for (let ring = 1; ring < rings; ring++) for (let slice = 0; slice < slices; slice++) {
+    const a = 1 + (ring - 1) * slices + slice, b = 1 + (ring - 1) * slices + (slice + 1) % slices;
+    indices.push(a, b, a + slices, b, b + slices, a + slices);
+  }
+  return { positions, colors, indices };
+}
+
+// Exponential-squared fog, evaluated at the reference (unscaled) distance.
+const fogged = (color, fogColor, density, distance) =>
+  mix(color, fogColor, 1 - Math.exp(-((density * distance / SCENERY_SCALE) ** 2)));
+
+// Opaque octahedral flakes look round from any angle without transparent materials. Each layer
+// holds two identical 22 m columns and falls exactly one column per loop, so the restart is seamless.
+function addSnow(gltf, { color, radius, seed }) {
+  const random = seeded(seed);
+  const material = gltf.material();
+  const height = 22;
+  [1.0, 1.35, 1.7, 2.1].forEach((speed, layer) => {
+    const positions = [], colors = [], indices = [];
+    for (let flake = 0; flake < 80; flake++) {
+      const x = (random() - .5) * 45, y = random() * height, z = (random() - .5) * 45;
+      const r = radius[0] + random() * radius[1];
+      for (const lift of [0, height]) {
+        const base = positions.length / 3;
+        for (const [dx, dy, dz] of [[r, 0, 0], [-r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]]) {
+          positions.push(x + dx, y + lift + dy, z + dz);
+          colors.push(...color, 1);
+        }
+        for (const [a, b, c] of [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]) {
+          indices.push(base + a, base + b, base + c);
+        }
+      }
+    }
+    const node = gltf.node({ name: `Snow ${layer}`, mesh: gltf.mesh({ positions, colors, indices, material }) });
+    const period = height / speed, times = [], values = [];
+    for (let step = 0; step <= 24; step++) {
+      const t = step / 24;
+      times.push(t * period);
+      values.push(Math.sin(t * Math.PI * 2 * 3 + layer) * .25, -height * t, 0);
+    }
+    gltf.animation(`Snowfall ${layer}`, node, "translation", times, values);
+  });
+}
+
+function cone(positions, colors, { x, z, baseY, height, bottom, top, yaw, color, shade }) {
+  const segments = 7;
+  for (let side = 0; side < segments; side++) {
+    const a = yaw + side / segments * Math.PI * 2, b = yaw + (side + 1) / segments * Math.PI * 2;
+    const quad = [
+      [x + Math.cos(a) * bottom, baseY, z + Math.sin(a) * bottom],
+      [x + Math.cos(b) * bottom, baseY, z + Math.sin(b) * bottom],
+      [x + Math.cos(b) * top, baseY + height, z + Math.sin(b) * top],
+      [x + Math.cos(a) * top, baseY + height, z + Math.sin(a) * top],
+    ];
+    const e1 = quad[1].map((v, i) => v - quad[0][i]), e2 = quad[3].map((v, i) => v - quad[0][i]);
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const length = Math.hypot(...n) || 1;
+    // Flat shading: one colour per face.
+    const faceColor = shade(color, n.map(v => v / length), Math.hypot(x, z));
+    for (const corner of [0, 1, 2, 0, 2, 3]) {
+      positions.push(...quad[corner]);
+      colors.push(...faceColor, 1);
+    }
+  }
+}
+
+export function wizardSkyEnvironment() {
+  const gltf = new GlbBuilder("Fuzzy Wizard overcast mountains 360");
+  const radius = 120 * SCENERY_SCALE;
+  const horizonMist = [.68, .71, .74], midGrey = [.50, .54, .58], zenithSlate = [.36, .40, .44];
+  const sky = paintSky(1024, 512, dir => {
+    const h = clamp01(dir[1]);
+    let color = mix(horizonMist, midGrey, smoothstep(0, .35, h));
+    color = mix(color, zenithSlate, smoothstep(.35, .95, h));
+    if (dir[1] > .02) {
+      const u = dir[0] / (dir[1] + .5), v = dir[2] / (dir[1] + .5);
+      const cover = noise(u * 1.8, v * 1.8) * .6 + noise(u * 3.6, v * 3.6) * .4;
+      color = mix(color, color.map(c => c * .88), smoothstep(.35, .85, cover) * .5);
+    }
+    return color;
+  });
+  const dome = gltf.node({ name: "Overcast sky", mesh: gltf.mesh({ ...skyDome(radius), material: gltf.material(gltf.texture(sky)) }) });
+  addDomeDrift(gltf, dome, 900);
+
+  const fogColor = hex("#adb4bc");
+  // The reference fog (0.020) all but erases the green slopes; 0.012 keeps the snow caps readable.
+  const fogDensity = .012;
+  const ambient = hex("#b8c0c8").map(c => c * .9), sun = hex("#dce2e8").map(c => c * .35);
+  const light = [1, 3, 2].map(v => v / Math.hypot(1, 3, 2));
+  const lit = (albedo, normal) => {
+    const diffuse = Math.max(0, normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2]);
+    return albedo.map((c, i) => c * (ambient[i] + sun[i] * diffuse));
+  };
+  const ground = groundDisc(radius, r => fogged(lit(hex("#cfd6dc"), [0, 1, 0]), fogColor, fogDensity, r));
+  gltf.node({ name: "Snowy ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
+
+  const random = seeded(36);
+  const greens = ["#3d5245", "#465c4e", "#364a3e", "#4d6354"].map(hex), snow = hex("#cfd6dc");
+  const positions = [], colors = [];
+  const shade = (albedo, normal, distance) => fogged(lit(albedo, normal), fogColor, fogDensity, distance);
+  for (let i = 0; i < 36; i++) {
+    const angle = i / 36 * Math.PI * 2 + (random() - .5) * .08;
+    const distance = 74 + random() * 18, height = 16 + random() * 20, r = 14 + random() * 12;
+    const yaw = random() * Math.PI * 2, s = SCENERY_SCALE;
+    const x = Math.cos(angle) * distance * s, z = Math.sin(angle) * distance * s;
+    cone(positions, colors, { x, z, baseY: -1 * s, height: height * s, bottom: r * s, top: .4 * s, yaw, color: greens[i % 4], shade });
+    const capHeight = height * .48;
+    cone(positions, colors, {
+      x, z, baseY: (height - capHeight - .9) * s, height: capHeight * s, bottom: r * .48 * s, top: .42 * s, yaw, color: snow, shade,
+    });
+  }
+  gltf.node({ name: "Mountain ring", mesh: gltf.mesh({ positions, colors, material: gltf.material() }) });
+  addSnow(gltf, { color: hex("#e8edf2"), radius: [.03, .035], seed: 320 });
+  return gltf.build();
+}
+
+export function northPoleSkyEnvironment() {
+  const gltf = new GlbBuilder("Fuzzy North Pole aurora 360");
+  const radius = 110 * SCENERY_SCALE;
+  const green = [.1, .98, .58], purple = [.55, .15, .92], magentaPink = [.95, .22, .65];
+  const sky = paintSky(3072, 1536, dir => {
+    const color = mix([.01, .02, .07], [0, .005, .025], Math.max(dir[1], 0));
+    if (dir[1] > .04) {
+      const u = dir[0] / (dir[1] + .35), v = dir[2] / (dir[1] + .35);
+      const n1 = noise(u * 2, v * 2), n2 = noise(u * 3.5, v * 3.5);
+      const wave1 = Math.sin(u * 3.2 + n1 * 4.5), wave2 = Math.cos(v * 2.6 + n2 * 3.5);
+      const ribbon = smoothstep(.32, .92, Math.abs(wave1 * wave2));
+      const secondary = smoothstep(.55, .98, Math.abs(Math.sin(u * 5 + n2 * 3)));
+      const verticalFade = smoothstep(.04, .3, dir[1]) * smoothstep(.96, .38, dir[1]);
+      const heightMix = smoothstep(.15, .72, dir[1] + wave1 * .18);
+      const base = mix(green, purple, smoothstep(0, .6, heightMix));
+      const aurora = mix(base, magentaPink, smoothstep(.5, 1, heightMix + secondary * .35));
+      const strength = (ribbon * .95 + secondary * .35) * verticalFade;
+      for (let i = 0; i < 3; i++) color[i] += aurora[i] * strength;
+    }
+    if (dir[1] > .08) {
+      const scale = 280 / (dir[1] + 1);
+      const star = hash(Math.floor(dir[0] * scale), Math.floor(dir[2] * scale)) ** 38 * .95;
+      for (let i = 0; i < 3; i++) color[i] += star;
+    }
+    return color;
+  });
+  const dome = gltf.node({ name: "Aurora sky", mesh: gltf.mesh({ ...skyDome(radius, 64, 128), material: gltf.material(gltf.texture(sky)) }) });
+  addDomeDrift(gltf, dome, 600);
+
+  const fogColor = hex("#051122"), albedo = hex("#d6ecf7");
+  const ambient = hex("#324c75").map(c => c * .75), auroraLight = hex("#48e5a3");
+  const ground = groundDisc(radius, r => {
+    // Soft aurora-green spill from overhead, fading within the reference light's 70 m reach.
+    const reach = clamp01(1 - Math.hypot(r / SCENERY_SCALE, 18) / 70) * .7;
+    const litColor = albedo.map((c, i) => c * (ambient[i] + auroraLight[i] * reach));
+    return fogged(litColor, fogColor, .015, r);
+  });
+  gltf.node({ name: "Snowy ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
+
+  // Shooting stars: a crossed pair of thin quads streaks along a fixed path, then hides at zero
+  // scale for the rest of its loop. Different loop lengths keep the four from syncing up.
+  const random = seeded(4);
+  const streakMaterial = gltf.material();
+  const streakColor = hex("#e6f4ff");
+  [7.5, 9.5, 11.5, 13.5].forEach((period, index) => {
+    const angle = random() * Math.PI * 2, distance = (55 + random() * 20) * SCENERY_SCALE;
+    const start = [Math.cos(angle) * distance, (38 + random() * 22) * SCENERY_SCALE, Math.sin(angle) * distance];
+    const tangent = [-Math.sin(angle), -.45, Math.cos(angle)];
+    const length = Math.hypot(...tangent);
+    tangent.forEach((v, i) => { tangent[i] = v / length; });
+    const travel = 38 * SCENERY_SCALE;
+    const end = start.map((v, i) => v + tangent[i] * travel);
+    const half = 2.25 * SCENERY_SCALE, width = .06;
+    const positions = [
+      -width, -half, 0, width, -half, 0, width, half, 0, -width, half, 0,
+      0, -half, -width, 0, -half, width, 0, half, width, 0, half, -width,
+    ];
+    const colors = Array.from({ length: 8 }, () => [...streakColor, 1]).flat();
+    const indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+    // Rotate the streak's +Y axis onto its direction of travel.
+    const axis = [tangent[2], 0, -tangent[0]];
+    const w = 1 + tangent[1];
+    const norm = Math.hypot(...axis, w);
+    const node = gltf.node({
+      name: `Shooting star ${index}`,
+      mesh: gltf.mesh({ positions, colors, indices, material: streakMaterial }),
+      rotation: [...axis.map(v => v / norm), w / norm],
+      translation: start,
+      scale: [0, 0, 0],
+    });
+    const delay = 1 + random() * (period - 3), flight = .9;
+    const scaleKeys = [[0, 0], [delay, 0], [delay + .12, 1], [delay + flight - .2, 1], [delay + flight, 0], [period, 0]];
+    gltf.animation(`Shooting star ${index} glow`, node, "scale", scaleKeys.map(([t]) => t), scaleKeys.flatMap(([, s]) => [s, s, s]));
+    const moveKeys = [[0, start], [delay, start], [delay + flight, end], [period, end]];
+    gltf.animation(`Shooting star ${index} path`, node, "translation", moveKeys.map(([t]) => t), moveKeys.flatMap(([, p]) => p));
+  });
+  addSnow(gltf, { color: hex("#ffffff"), radius: [.035, .04], seed: 280 });
+  return gltf.build();
+}
+
+// Pastel Candy Land dome: pink horizon, rose mid-sky, lavender zenith, cotton-candy cloud puffs
+// and a light scatter of stars, all as vertex colours.
+function candyDomeGeometry(radius) {
+  const positions = [], colors = [], indices = [];
+  const scale = radius / 22;
+  const pushVertex = (x, y, z, color) => {
+    positions.push(x, y, z);
+    colors.push(...color);
+    return positions.length / 3 - 1;
+  };
+  const horizon = [1.0, .76, .87, 1], rose = [.96, .56, .78, 1], lavender = [.58, .36, .68, 1];
+  const rings = 24, slices = 56;
+  for (let ring = 0; ring <= rings; ring++) {
+    const phi = ring / rings * Math.PI;
+    const y = Math.cos(phi), radial = Math.sin(phi), up = Math.max(0, y);
+    const color = up < .35 ? mix(horizon, rose, up / .35) : mix(rose, lavender, (up - .35) / .65);
+    for (let slice = 0; slice <= slices; slice++) {
+      const theta = slice / slices * Math.PI * 2;
+      pushVertex(Math.cos(theta) * radial * radius, y * radius, Math.sin(theta) * radial * radius, color);
+    }
+  }
+  for (let ring = 0; ring < rings; ring++) for (let slice = 0; slice < slices; slice++) {
+    const a = ring * (slices + 1) + slice, b = a + slices + 1;
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const cloudColors = [[1, .84, .92, 1], [1, .90, .96, 1], [.97, .84, 1, 1], [1, .91, .86, 1]];
+  for (let cloud = 0; cloud < 18; cloud++) {
+    const theta = cloud * 2.3999632297;
+    const elevation = .10 + (cloud % 5) * .075;
+    const distance = (17.5 + (cloud % 3) * .45) * scale;
+    const center = [Math.cos(theta) * distance, (2.0 + elevation * 14) * scale, Math.sin(theta) * distance];
+    const right = [-Math.sin(theta), 0, Math.cos(theta)];
+    const puffCount = 3 + cloud % 3;
+    for (let puff = 0; puff < puffCount; puff++) {
+      const offset = (puff - (puffCount - 1) / 2) * .72 * scale;
+      const r = (.55 + (puff % 2) * .16) * scale;
+      const cx = center[0] + right[0] * offset, cy = center[1] + (puff % 2) * .12 * scale, cz = center[2] + right[2] * offset;
+      const base = positions.length / 3;
+      const color = cloudColors[(cloud + puff) % cloudColors.length];
+      pushVertex(cx, cy, cz, color);
+      for (let n = 0; n < 6; n++) {
+        const angle = n / 6 * Math.PI * 2;
+        pushVertex(cx + right[0] * Math.cos(angle) * r, cy + Math.sin(angle) * r * .62, cz + right[2] * Math.cos(angle) * r, color);
+      }
+      for (let n = 0; n < 6; n++) indices.push(base, base + 1 + n, base + 1 + ((n + 1) % 6));
+    }
+  }
+  for (let star = 0; star < 76; star++) {
+    const theta = star * 2.3999632297, y = (5 + (star % 11) * 1.05) * scale;
+    const distance = Math.sqrt(Math.max(20 * scale * scale, radius * radius - y * y)) - .08 * scale;
+    const cx = Math.cos(theta) * distance, cz = Math.sin(theta) * distance, right = [-Math.sin(theta), 0, Math.cos(theta)];
+    const r = (star % 7 === 0 ? .105 : .052) * scale;
+    const base = positions.length / 3;
+    const white = [1, .97, .99, .9];
+    pushVertex(cx - right[0] * r, y - r, cz - right[2] * r, white);
+    pushVertex(cx + right[0] * r, y - r, cz + right[2] * r, white);
+    pushVertex(cx + right[0] * r, y + r, cz + right[2] * r, white);
+    pushVertex(cx - right[0] * r, y + r, cz - right[2] * r, white);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return { positions, colors, indices };
+}
+
+// The small dome attached to the island inside the volume (fallback when no Stage is open).
+export function candySkyDome() {
+  const gltf = new GlbBuilder("Fuzzy Candy Land 360 sky");
+  gltf.node({ name: "Candy Land 360 sky", mesh: gltf.mesh({ ...candyDomeGeometry(22), material: gltf.material() }) });
+  return gltf.build();
+}
+
+export function candyLandSkyEnvironment() {
+  const gltf = new GlbBuilder("Fuzzy Candy Land 360");
+  const radius = 40;
+  gltf.node({ name: "Candy Land sky", mesh: gltf.mesh({ ...candyDomeGeometry(radius), material: gltf.material() }) });
+  const ground = groundDisc(radius, r => mix(hex("#fff1f6"), [1.0, .76, .87], smoothstep(4, radius, r)));
+  gltf.node({ name: "Sugar snow ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
+  addSnow(gltf, { color: hex("#fffafc"), radius: [.03, .035], seed: 77 });
+  return gltf.build();
+}

@@ -52,6 +52,9 @@ import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.platform.containers.OpenStageResult
+import com.pico.spatial.ui.platform.containers.StageStyle
+import com.pico.spatial.ui.platform.containers.openStage
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialPointerEvent
@@ -177,6 +180,12 @@ private enum class WinterWorld(
         -30f,
         "Candy village greetings",
     ),
+}
+
+private val WinterWorld.stageSky get() = when (this) {
+    WinterWorld.Village -> "stage-north-pole.glb"
+    WinterWorld.Academy -> "stage-wizard.glb"
+    WinterWorld.Candy -> "stage-candyland.glb"
 }
 
 /**
@@ -550,6 +559,7 @@ private fun WorldVolume(
     var reactingCharacter by remember(island) { mutableStateOf<String?>(null) }
     // Creator gifts are shown while being made, then wrapped so the receiver unboxes them.
     var giftsWrapped by remember(island) { mutableStateOf(false) }
+    var skyStageOpen by remember { mutableStateOf(false) }
     val bell = remember { runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 24) }.getOrNull() }
     DisposableEffect(bell) { onDispose { bell?.release() } }
     var carrierOffset by remember(island) { mutableStateOf<Vector3?>(null) }
@@ -654,6 +664,17 @@ private fun WorldVolume(
                 status = "Your Christmas surprise is unwrapping…"
             }
         }
+    }
+    LaunchedEffect(island) { SkyEnvironment.asset = island.stageSky }
+    // The 360° sky surrounds the viewer only after the present is opened, so the wrapped gift
+    // keeps its quiet entrance. If PICO refuses the Stage, the in-volume sky dome remains.
+    LaunchedEffect(opened, active) {
+        if (!opened || !active || skyStageOpen) return@LaunchedEffect
+        val result = runCatching {
+            context.openStage(SKY_STAGE_ID, StageStyle.Full)
+        }.onFailure { android.util.Log.e(TAG, "Could not open the sky stage", it) }.getOrNull()
+        android.util.Log.i(TAG, "Sky stage result: $result")
+        skyStageOpen = result is OpenStageResult.Allowed
     }
     LaunchedEffect(opened, creatorMode, loading, error) {
         if (opened && !creatorMode && !loading && error == null) {
@@ -1084,7 +1105,7 @@ private fun WorldVolume(
             attachmentEntities["title"]?.enabled = opened
             // Candy Land now has a real enclosing native sky dome. Do not place the old flat
             // backdrop card in front of it, or it would break the 360° illusion.
-            attachmentEntities["backdrop"]?.enabled = opened && island != WinterWorld.Candy
+            attachmentEntities["backdrop"]?.enabled = opened && island != WinterWorld.Candy && !skyStageOpen
             attachmentEntities["snowfall"]?.enabled = opened && currentScene != null
             attachmentEntities["open-gift"]?.enabled = !opened && !loading && error == null
             entryGiftTarget.enabled = !opened && !loading && error == null
@@ -1134,7 +1155,7 @@ private fun WorldVolume(
                     setEulerAngles(EulerAngles(0f, worldYaw, 0f))
                 }
                 activeWorld.setMotionRunning(opened && !paused)
-                activeWorld.sky?.enabled = opened
+                activeWorld.sky?.enabled = opened && !skyStageOpen
                 val recordAngle = if (musicEnabled) (clock * 280f) % 360f else 0f
                 activeWorld.recordPlayer?.findEntity("Spinning record")?.transform()?.setEulerAngles(EulerAngles(0f, recordAngle, 0f))
                 activeWorld.recordPlayer?.findEntity("Record label")?.transform()?.setEulerAngles(EulerAngles(0f, recordAngle, 0f))
