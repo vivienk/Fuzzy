@@ -17,7 +17,7 @@ function generationPrompt(operation, body) {
   }
   return subject + suffix;
 }
-const CREDIT_CAP = 95;
+const CREDIT_CAP = 200;
 const runsByIp = new Map();
 
 async function readJsonBody(req) {
@@ -115,7 +115,7 @@ module.exports=async function handler(req,res) {
       let run=runsByIp.get(ip);
       if(!run||now-run.startedAt>24*60*60*1000){run={startedAt:now,steps:new Map(),reserved:0};runsByIp.set(ip,run);}
       if(run.steps.has(key))return send(res,409,{error:"This step was already submitted for this preview session.",taskId:run.steps.get(key)});
-      if(run.reserved+cost>CREDIT_CAP)return send(res,429,{error:"This run reached the 95-credit cap."});
+      if(run.reserved+cost>CREDIT_CAP)return send(res,429,{error:`This run reached the ${CREDIT_CAP}-credit cap.`});
       run.reserved+=cost;run.steps.set(key,"pending");
       try {
         const task=await createTask(operation,body);
