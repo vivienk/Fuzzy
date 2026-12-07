@@ -428,20 +428,7 @@ export function northPoleSkyEnvironment() {
   const ground = groundDisc(radius, r => fogged(lit(albedo, [0, 1, 0]), fogColor, .012, r));
   gltf.node({ name: "Snowy ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
 
-  // Distant snowy peaks in night blue, fading into the rosy horizon haze.
-  const peaks = seeded(57), rock = hex("#2e3a78"), snowCap = hex("#d6dcf6");
-  const positions = [], colors = [];
-  const shade = (color, normal, distance) => fogged(lit(color, normal), fogColor, .011, distance);
-  for (let i = 0; i < 28; i++) {
-    const angle = i / 28 * Math.PI * 2 + (peaks() - .5) * .12;
-    const distance = 80 + peaks() * 14, height = 10 + peaks() * 16, r = 12 + peaks() * 10;
-    const yaw = peaks() * Math.PI * 2, s = SCENERY_SCALE;
-    const x = Math.cos(angle) * distance * s, z = Math.sin(angle) * distance * s;
-    cone(positions, colors, { x, z, baseY: -1 * s, height: height * s, bottom: r * s, top: .3 * s, yaw, color: rock, shade });
-    const capHeight = height * .55;
-    cone(positions, colors, { x, z, baseY: (height - capHeight - .9) * s, height: capHeight * s, bottom: r * .55 * s, top: .32 * s, yaw, color: snowCap, shade });
-  }
-  gltf.node({ name: "Mountain ring", mesh: gltf.mesh({ positions, colors, material: gltf.material() }) });
+  // No mountains here: the North Pole looks out over open snow to the horizon.
 
   // Shooting stars: a crossed pair of thin quads, already aligned with its direction of travel,
   // centred on its node. The app moves each one from start to end, then hides it for the rest of

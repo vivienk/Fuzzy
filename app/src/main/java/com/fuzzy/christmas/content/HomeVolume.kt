@@ -88,6 +88,44 @@ private val objectTargets = mapOf(
     "santa-cookie" to ObjectTargetSpec("Santa cookie", "🎅", "Make a wish", Vector3(.86f, 1.75f, .27f)),
     "courier" to ObjectTargetSpec("Gift courier", "🎁", "Open delivery", Vector3(3.17f, 1.4f, 3.42f)),
 )
+/**
+ * Every character that reacts when tapped: it hops with a squash and stretch, a heart and its
+ * own icon pop up over its head, and a chime plays. [height] is roughly the character's head
+ * height above its feet, in the character's own (unscaled) units.
+ */
+private data class Reactor(val node: String, val key: String, val title: String, val icon: String, val height: Float)
+private val reactors = mapOf(
+    WinterWorld.Village to listOf(
+        Reactor("Walking elf 1", "elf-1", "A busy elf", "🎁", 1.7f),
+        Reactor("Walking elf 2", "elf-2", "A busy elf", "⭐", 1.7f),
+        Reactor("Walking elf 3", "elf-3", "A busy elf", "🎄", 1.7f),
+        Reactor("Walking elf 4", "elf-4", "A busy elf", "🎁", 1.7f),
+        Reactor("Gift maker 1", "gift-maker-1", "A gift-wrapping elf", "🎀", 1.7f),
+        Reactor("Gift maker 2", "gift-maker-2", "A gift-wrapping elf", "🎀", 1.7f),
+        Reactor("Ice fishing elf", "fishing-elf", "The ice-fishing elf", "🐟", 1.5f),
+    ),
+    WinterWorld.Academy to listOf(
+        Reactor("Letter delivery owl", "owl", "The winter post owl", "✉", .9f),
+        Reactor("Snowy post owl", "snowy-owl", "A snowy owl", "🦉", .9f),
+        Reactor("Sapphire academy mage", "mage", "The academy mage", "✨", 1.3f),
+        Reactor("Bookbinder apprentice", "apprentice", "The bookbinder's apprentice", "📖", 1.3f),
+        Reactor("Owl post broom rider", "broom-rider", "The broom rider", "🧹", 1.2f),
+        Reactor("Polar bear", "polar-bear", "The polar bear", "❄", 1.2f),
+    ),
+    WinterWorld.Candy to listOf(
+        Reactor("Gingerbread postman", "postman", "The gingerbread postman", "✉", 1.9f),
+        Reactor("Candy cane greeter", "greeter", "The candy cane greeter", "🍭", 1.6f),
+        Reactor("Santa cookie", "santa-cookie", "The Santa cookie", "🎅", 1.6f),
+        Reactor("Wrapped gift courier", "courier", "The gift courier", "🎁", 1.6f),
+        Reactor("Raspberry gummy bear", "gummy-raspberry", "A raspberry gummy bear", "🍬", 1.6f),
+        Reactor("Lime gummy bear", "gummy-lime", "A lime gummy bear", "🍬", 1.6f),
+        Reactor("Tangerine gummy bear", "gummy-tangerine", "A tangerine gummy bear", "🍬", 1.6f),
+    ),
+)
+private const val REACTION_MILLIS = 1_100L
+// A hand pinch takes a moment; two seconds to reel in was too tight on the headset.
+private const val REEL_WINDOW_MILLIS = 3_500L
+
 // Moose feeding is prompted by a single, occasional thought bubble.  Keeping the two moose
 // out of the always-visible character set prevents duplicate carrots over the same characters.
 private val characterBubbleKeys = objectTargets.keys - setOf("fish", "feed-adult", "feed-calf")
@@ -262,6 +300,9 @@ private val WinterWorld.stageSky get() = when (this) {
  * strongly referenced, so retaining only the top-level scene is not sufficient for dynamically
  * loaded children and entities returned by findEntity().
  */
+/** A loaded character and the scale it rests at, which a reaction hop always returns to. */
+private class PlacedReactor(val spec: Reactor, val entity: Entity, val restScale: Vector3)
+
 private class WorldScene(
     val island: WinterWorld,
     val world: Entity,
@@ -279,6 +320,7 @@ private class WorldScene(
     val carrier: Entity?,
     val caughtFish: Entity?,
     val interactions: Map<Entity, String>,
+    val characters: Map<String, PlacedReactor>,
     @Suppress("unused") val retainedEntities: List<Entity>,
 ) {
     var playback: AnimationPlaybackController? = null
@@ -502,17 +544,26 @@ private suspend fun loadWorldScene(context: Context, island: WinterWorld): World
                 scene.findEntity("Adult moose").makeTarget("feed-adult", Vector3(2.0f, 2.0f, 2.0f))
                 scene.findEntity("Moose calf").makeTarget("feed-calf", Vector3(1.7f, 1.6f, 1.7f))
                 scene.findEntity("Fishing hole").makeTarget("fish", Vector3(1.8f, .7f, 1.8f))
+                // The fish itself is part of the game too: tapping it plays the next step.
+                scene.findEntity("Caught winter fish").makeTarget("fish", Vector3(1.2f, 1.2f, 1.2f))
             }
-            if (island == WinterWorld.Academy) {
-                scene.findEntity("Letter delivery owl").makeTarget("owl", Vector3(1.6f, 1.6f, 1.6f))
-            }
-            if (island == WinterWorld.Candy) {
-                scene.findEntity("Gingerbread postman").makeTarget("postman", Vector3(1.5f, 2f, 1.5f))
-                scene.findEntity("Candy cane greeter").makeTarget("greeter", Vector3(1.4f, 1.8f, 1.4f))
-                scene.findEntity("Santa cookie").makeTarget("santa-cookie", Vector3(1.5f, 1.8f, 1.5f))
-                scene.findEntity("Wrapped gift courier").makeTarget("courier", Vector3(1.5f, 1.8f, 1.5f))
+            // Characters stand on their origin, so their tap box is raised to cover them from
+            // feet to head rather than being centred on the feet.
+            reactors[island].orEmpty().forEach { spec ->
+                val character = scene.findEntity(spec.node) ?: return@forEach
+                character.components.set(InteractableComponent())
+                character.components.set(CollisionComponent(
+                    listOf(ShapeResource.createBox(Vector3(1.3f, spec.height * 1.25f, 1.3f)).offsetByTranslation(Vector3(0f, spec.height * .55f, 0f))),
+                    PhysicsMaterialResource(),
+                ))
+                put(character, spec.key)
             }
         }
+        val characters = reactors[island].orEmpty().mapNotNull { spec ->
+            val entity = scene.findEntity(spec.node) ?: return@mapNotNull null
+            spec.key to PlacedReactor(spec, entity, entity.transform()?.scaleVector ?: Vector3(1f))
+        }.toMap()
+        android.util.Log.i(TAG, "${island.name} reactors: ${characters.keys.joinToString()}")
         val lanterns = listOf(
             "Lantern glass",
             "Lantern glass.001",
@@ -558,6 +609,7 @@ private suspend fun loadWorldScene(context: Context, island: WinterWorld): World
             carrier = carrier,
             caughtFish = caughtFish,
             interactions = interactions + (present to "unwrap"),
+            characters = characters,
             retainedEntities = retainedEntities,
         )
     } catch (failure: Throwable) {
@@ -627,6 +679,7 @@ private fun WorldVolume(
     var mooseThoughtIndex by remember(island) { mutableStateOf<Int?>(null) }
     var mooseFedUntil by remember(island) { mutableLongStateOf(0L) }
     var reactingCharacter by remember(island) { mutableStateOf<String?>(null) }
+    var reactionStarted by remember(island) { mutableLongStateOf(0L) }
     // Creator gifts are shown while being made, then wrapped so the receiver unboxes them.
     var giftsWrapped by remember(island) { mutableStateOf(false) }
     var skyStageOpen by remember { mutableStateOf(false) }
@@ -741,9 +794,9 @@ private fun WorldVolume(
     // The receiver card therefore has a graceful self-opening fallback; a button or present
     // select still opens it immediately when the input event is available.
     LaunchedEffect(opened, loading, error, previewingCard) {
-        // A creator previewing their card opens the present themselves.
-        if (!opened && !loading && error == null && !previewingCard) {
-            delay(3_500)
+        // A creator previewing their card opens the present themselves, so they get much longer.
+        if (!opened && !loading && error == null) {
+            delay(if (previewingCard) 12_000 else 3_500)
             if (!greeting.opened) {
                 greeting = greeting.unwrap()
                 status = "Your Christmas surprise is unwrapping…"
@@ -825,14 +878,19 @@ private fun WorldVolume(
             reactingCharacter = null
         }
     }
+    // Each step gets its own effect run: changing fishingStep restarts this effect, so the bite
+    // and the timeout must live in separate branches (in one run, the timeout was cancelled).
     LaunchedEffect(fishingStep) {
-        if (fishingStep == 2) {
-            delay(1_400)
-            fishingStep = 3
-            reelDeadline = SystemClock.uptimeMillis() + 2_000L
-            status = "A fish is biting—reel it in!"
-            delay(2_000)
-            if (fishingStep == 3 && SystemClock.uptimeMillis() >= reelDeadline) {
+        when (fishingStep) {
+            2 -> {
+                delay(1_400)
+                reelDeadline = SystemClock.uptimeMillis() + REEL_WINDOW_MILLIS
+                status = "A fish is biting—reel it in!"
+                bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 90)
+                fishingStep = 3
+            }
+            3 -> {
+                delay(REEL_WINDOW_MILLIS)
                 fishingStep = 5
                 status = "Too slow, try again!"
             }
@@ -862,7 +920,32 @@ private fun WorldVolume(
         fishingStep = 4
         fishCaught++
         fishingUntil = SystemClock.uptimeMillis() + 2_400L
+        bell?.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 160)
         status = "You caught a sparkling winter fish!"
+    }
+    // One fishing action for every way in: the bubble, the status pill, the hole, the elf and
+    // the fish. A tap while a fish is biting reels it in; a tap while waiting does nothing (so
+    // an eager second tap can't restart the cast); any other tap casts the line.
+    fun playFishing(source: String) {
+        android.util.Log.i(TAG, "Fishing tap from $source at step $fishingStep")
+        activeObjectTarget = "fish"
+        when (fishingStep) {
+            3 -> reelInFish()
+            2 -> status = "Wait for a bite…"
+            else -> {
+                fishingStep = 2
+                fishingUntil = SystemClock.uptimeMillis() + 2_000L
+                status = "Line cast—wait for a bite."
+            }
+        }
+    }
+    fun react(key: String) {
+        val spec = currentScene?.characters?.get(key)?.spec ?: objectTargets[key]?.let { Reactor("", key, it.title, it.icon, 1.5f) }
+        android.util.Log.i(TAG, "Reaction $key")
+        reactingCharacter = key
+        reactionStarted = SystemClock.uptimeMillis()
+        bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
+        status = "${spec?.title ?: "A friend"} waves hello!"
     }
     fun selectMusic(choice: MusicChoice) {
         if (choice.asset == musicTrack) return
@@ -963,17 +1046,9 @@ private fun WorldVolume(
                 mooseFedUntil = SystemClock.uptimeMillis() + 2_200L
                 status = "The little moose takes its carrot."
             }
-            "fish" -> {
-                activeObjectTarget = "fish"
-                fishingStep = 2
-                fishingUntil = SystemClock.uptimeMillis() + 2_000L
-                status = "Line cast—wait for a bite."
-            }
-            "owl", "postman", "greeter", "santa-cookie", "courier" -> {
-                activeObjectTarget = action
-                reactingCharacter = action
-                bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
-            }
+            "fish" -> playFishing("world")
+            "fishing-elf" -> { react("fishing-elf"); playFishing("elf") }
+            in scene.characters.keys -> react(action!!)
         }
         action?.removePrefix("gift-")?.toIntOrNull()?.let { slot ->
             if (creatorMode) generateFromGiftBox(slot)
@@ -1054,7 +1129,19 @@ private fun WorldVolume(
                 onDragCancel = { draggingMusic = false; status = "Drag cancelled." },
             )
         }
-    } else Modifier
+    } else Modifier.pointerInput(Unit) {
+        // While the present is wrapped, any completed tap on it opens it. The "Open your
+        // surprise" button remains, but it should not be the only way in: when it sat out of
+        // view, a creator previewing their card had no way to open the present at all.
+        detectSpatialPointerEvent(context = context, targetedToEntity = null) { events ->
+            if (events.any { it.isUpEvent() } && !greeting.opened && !creatorMode) {
+                android.util.Log.i(TAG, "Present tapped open")
+                greeting = greeting.unwrap()
+                status = "Your Christmas surprise is unwrapping…"
+            }
+            false
+        }
+    }
     SpatialView(
         modifier = Modifier.fillMaxSize().then(worldGestureModifier),
         initial = { content, attachments ->
@@ -1107,7 +1194,8 @@ private fun WorldVolume(
                 attachmentEntities["open-gift"] = it
                 // This is intentionally a native spatial control rather than a mesh hit target:
                 // it is the dependable, discoverable way into a receiver's card.
-                it.transform()?.setPosition(Vector3(0f, .42f, .72f))
+                // Just above and in front of the box, so it is in view whenever the box is.
+                it.transform()?.setPosition(Vector3(0f, .06f, .95f))
                 content.addEntity(it)
             }
             sceneRoot.addChild(entryGiftTarget)
@@ -1173,6 +1261,11 @@ private fun WorldVolume(
                 it.enabled = false
                 content.addEntity(it)
             }
+            attachments.entity("reaction")?.let {
+                attachmentEntities["reaction"] = it
+                it.enabled = false
+                content.addEntity(it)
+            }
         },
         update = { _, _ ->
             // Receiver mode is intentionally world-first: no editor panel until they choose to create.
@@ -1201,12 +1294,13 @@ private fun WorldVolume(
             entryGiftTarget.enabled = !opened && !loading && error == null
             // Fishing has its own compact in-world reel pill; other characters retain the shared bubble.
             // The fish bubble is the ice-fishing elf's direct, always discoverable start control.
-            attachmentEntities["fishing"]?.enabled = opened && island == WinterWorld.Village &&
-                (activeObjectTarget == null || activeObjectTarget == "fish")
+            // Always available in the North Pole: tapping another character used to hide it for good.
+            attachmentEntities["fishing"]?.enabled = opened && island == WinterWorld.Village
             // The bucket arrives with the first catch, rather than reading as a HUD element at entry.
             attachmentEntities["fishing-bucket"]?.enabled = island == WinterWorld.Village && fishCaught > 0
             attachmentEntities["fish-count"]?.enabled = island == WinterWorld.Village && fishCaught > 0
-            attachmentEntities["fishing-status"]?.enabled = activeObjectTarget == "fish" && fishingStep in setOf(0, 1, 2, 3, 4, 5)
+            // The status pill shows the game's state once a line has been cast.
+            attachmentEntities["fishing-status"]?.enabled = opened && island == WinterWorld.Village && fishingStep in 2..5
             attachmentEntities["gift-reveal"]?.enabled = SystemClock.uptimeMillis() < giftRevealUntil
             attachmentEntities["gift-progress"]?.enabled = generatingSlots.isNotEmpty()
             attachmentEntities["music"]?.transform()?.setPosition(
@@ -1344,6 +1438,32 @@ private fun WorldVolume(
                     ))
                 }
             }
+            // Reactions: the tapped character hops (two decaying squash-and-stretch bounces on
+            // its scale, which no world animation touches, so walking characters keep walking)
+            // and a heart bubble rides above its head, following it as it moves.
+            val reactionProgress = (SystemClock.uptimeMillis() - reactionStarted).toFloat() / REACTION_MILLIS
+            activeScene?.characters?.values?.forEach { placed ->
+                val wave = if (placed.spec.key == reactingCharacter && reactionProgress < 1f) {
+                    sin(reactionProgress * 4f * PI.toFloat()) * (1f - reactionProgress)
+                } else 0f
+                val rest = placed.restScale
+                placed.entity.transform()?.setScaleVector(Vector3(rest.x * (1f - .12f * wave), rest.y * (1f + .28f * wave), rest.z * (1f - .12f * wave)))
+            }
+            attachmentEntities["reaction"]?.let { bubble ->
+                val placed = reactingCharacter?.let { activeScene?.characters?.get(it) }
+                // Characters with their own always-on icon bubble show the heart there instead.
+                val ownBubble = !creatorMode && placed?.spec?.key in characterBubbleKeys
+                bubble.enabled = opened && placed != null && !ownBubble && reactionProgress < 2f
+                val position = placed?.entity?.transform()?.position ?: return@let
+                val radians = worldYaw * PI.toFloat() / 180f
+                val scale = island.scale * reveal * gestureScale
+                val headY = position.y + placed.spec.height * placed.restScale.y + .35f
+                bubble.transform()?.setPosition(Vector3(
+                    island.position.x + scale * (position.x * cos(radians) + position.z * sin(radians)),
+                    island.position.y + scale * headY,
+                    island.position.z + scale * (-position.x * sin(radians) + position.z * cos(radians)),
+                ))
+            }
             attachmentEntities["gift-hint"]?.let { hint ->
                 val slot = (0..2).firstOrNull { it !in openedReceiverGifts }
                 val anchor = slot?.let { activeScene?.giftBoxAnchors?.getOrNull(it) }
@@ -1444,6 +1564,7 @@ private fun WorldVolume(
                         Text("A gift from Santa", color = Cocoa, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Button(
                             onClick = {
+                                android.util.Log.i(TAG, "Open-gift button tapped")
                                 greeting = greeting.unwrap()
                                 status = "Your Christmas surprise is unwrapping…"
                             },
@@ -1516,14 +1637,20 @@ private fun WorldVolume(
                             width = if (reacting) 40.dp else 34.dp,
                             background = Color(0x86FFFDF6),
                             fontSize = 15.sp,
-                            onClick = {
-                                android.util.Log.i(TAG, "Bubble tap $action")
-                                reactingCharacter = action
-                                bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
-                                status = "${objectTargets[action]?.title ?: "A friend"} says hello!"
-                            },
+                            onClick = { react(action) },
                         )
                     }
+                }
+                AttachmentPanel(id = "reaction") {
+                    val spec = reactingCharacter?.let { currentScene?.characters?.get(it)?.spec }
+                    IconBubble(
+                        icon = "♥ ${spec?.icon ?: "✨"}",
+                        width = 64.dp,
+                        height = 36.dp,
+                        background = Color(0xC8FFF1F4),
+                        fontSize = 16.sp,
+                        onClick = { spec?.let { react(it.key) } },
+                    )
                 }
                 AttachmentPanel(id = "gift-hint") {
                     IconBubble(
@@ -1575,19 +1702,8 @@ private fun WorldVolume(
                         width = 44.dp,
                         background = Color(0x78FFFAF0),
                         fontSize = 18.sp,
-                        onClick = {
-                            android.util.Log.i(TAG, "Bubble tap fish step=$fishingStep")
-                            activeObjectTarget = "fish"
-                            // The thought bubble is the cast action itself. This makes the
-                            // first pinch immediately visible: bobber waiting, then bite/reel.
-                            if (fishingStep == 3) {
-                                reelInFish()
-                            } else {
-                                fishingStep = 2
-                                fishingUntil = SystemClock.uptimeMillis() + 2_000L
-                                status = "Line cast—wait for a bite."
-                            }
-                        },
+                        // The thought bubble is the cast action itself, then the reel.
+                        onClick = { playFishing("bubble") },
                     )
                 }
                 AttachmentPanel(id = "fishing-bucket") {
@@ -1611,12 +1727,7 @@ private fun WorldVolume(
                         background = Color(0x72FFFFFF),
                         fontSize = 9.sp,
                         bold = true,
-                        onClick = {
-                            when (fishingStep) {
-                                0, 1, 4, 5 -> { fishingStep = 2; fishingUntil = SystemClock.uptimeMillis() + 2_000L; status = "Line cast—wait for a bite." }
-                                3 -> reelInFish()
-                            }
-                        },
+                        onClick = { playFishing("pill") },
                     )
                 }
                 AttachmentPanel(id = "gift-reveal") {
