@@ -6,101 +6,163 @@
 <title>A Fuzzy card for you</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/fuzzy-gift.png">
-<script type="module" src="/assets/model-viewer.min.js"></script>
+<script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.5.4/dist/aframe-extras.min.js"></script>
+<script>
+/* ---------- The headset's 360° sky ----------
+   Loads the same baked stage file the PICO app shows after the present opens
+   (stage-<world>.glb) and replays its motion data (stage-<world>.json) exactly as SkyStage.kt does. */
+AFRAME.registerComponent('stage-sky', {
+  schema: {world: {type: 'string'}},
+  async init() {
+    const base = `/assets/card/stage-${this.data.world}`;
+    const [gltf, motion] = await Promise.all([
+      new Promise((ok, no) => new THREE.GLTFLoader().load(`${base}.glb`, ok, undefined, no)),
+      fetch(`${base}.json`).then(r => r.json()),
+    ]);
+    // three.js turns spaces in node names into underscores ("Aurora sky" -> "Aurora_sky").
+    const root = gltf.scene, find = name => root.getObjectByName(name) || root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
+    root.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.renderOrder = -1; } });
+    this.motion = {
+      dome: motion.dome && find(motion.dome.node), spin: motion.dome?.spinSeconds || 0,
+      aurora: motion.aurora && {...motion.aurora, node: find(motion.aurora.node)},
+      snow: motion.snow.map(l => ({...l, node: find(l.node)})).filter(l => l.node),
+      stars: motion.shootingStars.map(st => ({...st, node: find(st.node)})).filter(st => st.node),
+    };
+    this.el.setObject3D('sky', root);
+    this.started = null;
+  },
+  tick(time) {
+    const m = this.motion; if (!m) return;
+    if (this.started === null) this.started = time;
+    const t = (time - this.started) / 1000, deg = THREE.MathUtils.degToRad;
+    if (m.spin > 0 && m.dome) m.dome.rotation.set(0, deg((t / m.spin * 360) % 360), 0);
+    if (m.aurora?.node) {
+      const drift = (t / m.aurora.spinSeconds * 360) % 360, sway = Math.sin(t / m.aurora.swaySeconds * 2 * Math.PI) * m.aurora.swayDegrees;
+      m.aurora.node.rotation.set(0, deg(drift + sway), 0);
+    }
+    for (const l of m.snow) {
+      const fallen = (t * l.speed) % l.height, sway = Math.sin(fallen / l.height * 2 * Math.PI * 3 + l.phase) * l.sway;
+      l.node.position.set(sway, -fallen, 0);
+    }
+    for (const st of m.stars) {
+      const p = ((t % st.period) - st.delay) / st.flight;
+      if (p < 0 || p > 1) { st.node.scale.setScalar(.0001); continue; }
+      const glow = p < .13 ? p / .13 : p > .78 ? (1 - p) / .22 : 1;
+      st.node.position.set(...st.start.map((a, i) => a + (st.end[i] - a) * p));
+      st.node.scale.setScalar(Math.max(.0001, glow));
+    }
+  }
+});
+
+// Gentle spin for the wrapped present and opened gifts.
+AFRAME.registerComponent('slow-spin', {
+  schema: {speed: {default: 20}},
+  tick(t, delta) { this.el.object3D.rotation.y += THREE.MathUtils.degToRad(this.data.speed) * Math.min(delta || 16, 50) / 1000; }
+});
+</script>
 <style>
-:root{--cream:#fffcf2;--paper-edge:#e8d7bb;--cocoa:#50392e;--cranberry:#ac5144;--sky1:#04060e;--sky2:#141d52;--sky3:#34479c;--glow:#36f08c}
-body[data-theme="wizard"]{--sky1:#0d0a24;--sky2:#2a2366;--sky3:#5a4f9e;--glow:#ffd98a}
-body[data-theme="candyland"]{--sky1:#1c0d2c;--sky2:#5a2a6e;--sky3:#c46a9e;--glow:#ffb3d9}
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100%}
-body{min-height:100vh;font:16px/1.5 system-ui,-apple-system,sans-serif;color:var(--cocoa);
-  background:radial-gradient(ellipse 120% 70% at 50% 110%,var(--sky3),transparent 60%),linear-gradient(180deg,var(--sky1),var(--sky2) 70%,var(--sky3));
-  overflow-x:hidden;display:flex;flex-direction:column;align-items:center}
-.aurora{position:fixed;inset:-10% -20% auto;height:60vh;pointer-events:none;opacity:.55;filter:blur(38px);
-  background:conic-gradient(from 200deg at 50% 120%,transparent 0 30%,var(--glow) 38%,#3fd0c0 44%,#a06af0 50%,transparent 58% 100%);
-  animation:drift 38s ease-in-out infinite alternate}
-@keyframes drift{from{transform:translateX(-4%) rotate(-3deg)}to{transform:translateX(4%) rotate(3deg)}}
-.snow{position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(2px 2px at 20% 30%,#fff9,transparent),radial-gradient(1.5px 1.5px at 70% 20%,#fff8,transparent),radial-gradient(2px 2px at 40% 70%,#fff7,transparent),radial-gradient(1.5px 1.5px at 85% 60%,#fff8,transparent),radial-gradient(1px 1px at 10% 85%,#fff9,transparent);background-size:340px 340px;animation:fall 24s linear infinite}
-@keyframes fall{to{background-position:0 340px}}
-main{position:relative;width:min(760px,92vw);padding:6vh 0 40px;display:flex;flex-direction:column;align-items:center;gap:22px;flex:1}
-.brand{font:700 28px/1 system-ui;color:#fff6eb;letter-spacing:-.5px;text-decoration:none}
-.pill{background:#fff6ebee;color:var(--cocoa);border-radius:22px;padding:10px 20px;text-align:center;box-shadow:0 8px 30px #0005}
-.pill h1{margin:0;font-size:22px;font-weight:600}
-.pill p{margin:2px 0 0;font-size:14px;opacity:.75}
-/* Stage 1: the wrapped present */
-.present{border:0;background:none;padding:0;cursor:pointer;display:grid;justify-items:center;gap:14px;color:#fff6eb}
-.present img{width:min(320px,62vw);filter:drop-shadow(0 0 40px #cfd8ff88);animation:float 3.2s ease-in-out infinite}
-.present span{font:600 18px system-ui;background:#fff6eb22;border:1px solid #fff6eb66;border-radius:30px;padding:10px 22px;backdrop-filter:blur(6px)}
-@keyframes float{50%{transform:translateY(-10px)}}
-.present.opening img{animation:unpack 1.6s cubic-bezier(.3,1.4,.5,1) forwards}
-@keyframes unpack{0%{transform:scale(1)}15%{transform:scale(.92,1.06) rotate(-3deg)}30%{transform:scale(1.04,.95) rotate(3deg)}55%{transform:scale(1.12);filter:drop-shadow(0 0 80px #fff)}100%{transform:scale(1.5);opacity:0;filter:drop-shadow(0 0 120px #fff)}}
-/* Stage 2: the letter, styled like the headset panel */
-.letter{width:100%;background:var(--cream);border:2px solid var(--paper-edge);border-radius:30px;padding:34px;display:grid;gap:16px;box-shadow:0 20px 60px #0006;animation:rise .8s ease-out both}
+/* Panels and labels mirror the PICO headset build (HomeVolume.kt). */
+:root{--cream:#fff6eb;--paper:#fffcf2;--paper-edge:#e8d7bb;--cocoa:#50392e;--cranberry:#ac5144}
+html,body{margin:0;height:100%;overflow:hidden;font:16px/1.4 system-ui,-apple-system,sans-serif;color:var(--cocoa);background:#020410}
+.ui{position:fixed;z-index:10}
+.title{top:18px;left:50%;transform:translateX(-50%);width:min(560px,86vw);background:var(--cream);border-radius:28px;padding:12px 16px;text-align:center;box-shadow:0 10px 30px #0003}
+.title b{display:block;font-size:30px;letter-spacing:-.5px}.title span{font-size:18px}
+.open-gift{left:50%;bottom:9vh;transform:translateX(-50%);width:300px;padding:10px;border-radius:32px;background:#fff8ed40;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:grid;gap:6px;text-align:center}
+.open-gift p{margin:0 auto;font-weight:700;font-size:14px;color:var(--cocoa);background:#fff6ebe6;border-radius:14px;padding:4px 12px}
+.glass-btn{font:700 18px system-ui;height:52px;border:0;border-radius:26px;background:#ffffffd0;color:var(--cocoa);cursor:pointer}
+button:focus-visible{outline:3px solid #ffd98a;outline-offset:3px}
+.scrim{inset:0;display:grid;place-items:center;background:#0b0a1a40;padding:16px}
+.letter{width:min(760px,94vw);max-height:88vh;overflow:auto;background:var(--paper);border:2px solid var(--paper-edge);border-radius:30px;padding:34px;display:grid;gap:16px;box-shadow:0 24px 70px #0006;animation:rise .7s ease-out both;box-sizing:border-box}
 @keyframes rise{from{opacity:0;transform:translateY(24px) scale(.97)}}
 .letter .label{color:var(--cranberry);font-weight:700;font-size:15px}
 .letter .dear{font-family:"Brush Script MT","Segoe Script",cursive;font-size:34px;margin:0}
 .letter .note{font-size:30px;line-height:1.5;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .letter .sign{font-size:27px;line-height:1.4;margin:0;white-space:pre-line}
-.action{font:700 19px system-ui;border:0;border-radius:30px;padding:16px 24px;background:#f07b70;color:#fff;cursor:pointer;width:100%}
-.action:focus-visible,.present:focus-visible,.box:focus-visible{outline:3px solid #ffd98a;outline-offset:4px}
-/* Stage 3: three gifts */
-.gifts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;width:100%}
-.box{border:0;cursor:pointer;border-radius:24px;background:#fff6ebf0;padding:14px;display:grid;justify-items:center;align-content:start;gap:10px;min-height:250px;color:var(--cocoa);font:inherit;box-shadow:0 12px 34px #0005;animation:rise .6s ease-out both}
-.box:nth-child(2){animation-delay:.12s}.box:nth-child(3){animation-delay:.24s}
-.wrap{width:96px;height:96px;margin-top:22px;border-radius:14px;position:relative;background:linear-gradient(135deg,#d8645a,#ac5144);box-shadow:inset 0 -10px 0 #0002}
-body[data-theme="wizard"] .wrap{background:linear-gradient(135deg,#6a5cc4,#3d2f8a)}
-body[data-theme="candyland"] .wrap{background:linear-gradient(135deg,#f49ac1,#d0619b)}
-.wrap::before{content:"";position:absolute;inset:0 40px;background:#ffe3a3}
-.wrap::after{content:"";position:absolute;left:-6px;right:-6px;top:-14px;height:22px;border-radius:8px;background:inherit;box-shadow:inset 0 -4px 0 #0002}
-.wrap i{position:absolute;left:50%;top:-34px;width:44px;height:26px;transform:translateX(-50%);border:6px solid #ffe3a3;border-radius:50% 50% 8px 8px}
-.box b{font-size:15px}
-.box small{font-size:13px;opacity:.75;text-align:center}
-.box model-viewer{width:100%;height:170px;background:transparent;--poster-color:transparent}
-.box.open .wrap{display:none}
-.music{color:#fff6eb;font-size:15px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center}
-.music button{font:600 14px system-ui;border:1px solid #fff6eb88;background:#fff6eb22;color:#fff6eb;border-radius:20px;padding:7px 16px;cursor:pointer}
-footer{position:relative;color:#fff6ebcc;font-size:14px;text-align:center;padding:10px 20px 30px;max-width:620px}
-footer a{color:#ffd98a}
+.coral{font:700 19px system-ui;border:0;border-radius:29px;height:58px;background:#f07b70;color:#fff;cursor:pointer;width:100%}
+.toast{left:50%;bottom:90px;transform:translateX(-50%);width:min(440px,90vw);background:#fffffff0;border-radius:26px;padding:14px 18px;text-align:center;box-shadow:0 10px 30px #0004;animation:rise .4s ease-out both;box-sizing:border-box}
+.toast b{display:block;font-size:17px}.toast span{color:#50392ea6}
+.player{top:18px;right:18px;width:230px;border-radius:30px;background:#ffffff9a;border:1px solid #ffffffb8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:12px;display:grid;justify-items:center;gap:4px;text-align:center;box-sizing:border-box}
+.deck{width:100%;aspect-ratio:1.3;border-radius:22px;background:#f6f1eedd;display:grid;place-items:center;position:relative}
+.vinyl{width:60%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#f4d7a1 0 23%,#191719 24% 70%,#302b31 71% 72%,#191719 73%)}
+.player.playing .vinyl{animation:spin 2.4s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+.arm{position:absolute;right:14%;top:12%;width:34%;height:6px;background:#665c57;border-radius:3px;transform-origin:right center;transform:rotate(-38deg)}
+.player b{font-size:16px}.player small{font-size:12px;color:#50392e9e}
+.player button{font:700 14px system-ui;height:36px;border:0;border-radius:18px;padding:0 16px;background:#ffffff90;color:var(--cocoa);cursor:pointer;margin-top:4px}
+.player .hint{font-size:10px;color:#50392e7a}
+.mail{left:18px;bottom:18px;width:52px;height:52px;border-radius:50%;border:1.5px solid #ffffffcc;background:#fff8edd9;font-size:24px;cursor:pointer}
+.hint-pill{left:82px;bottom:24px;margin:0;font-size:13px;background:#fff6ebd9;border-radius:16px;padding:7px 12px;max-width:calc(100vw - 220px)}
+.hint-pill a{color:var(--cranberry)}
+.status{left:50%;top:50%;transform:translate(-50%,-50%);background:var(--cream);border-radius:24px;padding:18px 26px;max-width:86vw;text-align:center;box-shadow:0 10px 30px #0004}
+.a-enter-vr{z-index:11}
 [hidden]{display:none!important}
-@media(max-width:620px){.gifts{grid-template-columns:1fr}.letter{padding:24px}.letter .note{font-size:24px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+@media(max-width:760px){.player{top:auto;bottom:84px;right:12px;width:170px;padding:8px}.deck{display:none}.title b{font-size:24px}.title span{font-size:15px}.letter{padding:22px}.letter .note{font-size:23px}.hint-pill{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body data-theme="north-pole">
-<div class="aurora" aria-hidden="true"></div><div class="snow" aria-hidden="true"></div>
-<main>
-  <a class="brand" href="/">fuzzy</a>
-  <div class="pill" id="heading"><h1 id="title">A surprise card</h1><p id="subtitle">Loading your card…</p></div>
+<a-scene id="scene" renderer="antialias: true; colorManagement: true" loading-screen="enabled: false" cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .clickable" device-orientation-permission-ui="enabled: false" vr-mode-ui="enabled: true">
+  <a-entity id="sky"></a-entity>
+  <a-entity light="type: ambient; color: #ffffff; intensity: 0.7"></a-entity>
+  <a-entity light="type: directional; intensity: 0.9; color: #fff4e6" position="1.5 4 3"></a-entity>
+  <a-entity light="type: hemisphere; color: #ffffff; groundColor: #8090a8; intensity: 0.7"></a-entity>
 
-  <button class="present" id="present" hidden aria-label="Open your present"><img src="/assets/fuzzy-gift.png" alt=""><span id="present-label">Tap to open</span></button>
+  <!-- The wrapped present, then the island it unpacks into -->
+  <a-entity id="present" class="clickable" gltf-model="url(/assets/card/unpacking-gift.glb)" position="0 1.12 -1.7" scale="1.5 1.5 1.5" slow-spin="speed: 18"></a-entity>
+  <a-entity id="burst" geometry="primitive: sphere; radius: 0.3" material="color: #fff6d8; shader: flat; transparent: true; opacity: 0" position="0 1.4 -1.7" visible="false"></a-entity>
+  <a-entity id="island-pivot" position="0 1.05 -3.3" visible="false">
+    <a-entity id="island"></a-entity>
+  </a-entity>
 
-  <article class="letter" id="letter" hidden aria-live="polite">
+  <a-entity id="rig">
+    <a-entity id="camera" camera look-controls="pointerLockEnabled: false" position="0 1.6 0"></a-entity>
+    <a-entity laser-controls="hand: right" raycaster="objects: .clickable; far: 30"></a-entity>
+    <a-entity laser-controls="hand: left" raycaster="objects: .clickable; far: 30"></a-entity>
+  </a-entity>
+</a-scene>
+
+<header class="ui title"><b>fuzzy</b><span id="title-line">A Surprise Card</span></header>
+<div class="ui open-gift" id="open-gift" hidden>
+  <p id="open-label">A gift for you</p>
+  <button class="glass-btn" id="open-btn">Open your surprise</button>
+</div>
+<div class="ui scrim" id="letter-scrim" hidden>
+  <article class="letter" role="dialog" aria-modal="true" aria-labelledby="dear">
     <div class="label">A little note for you</div>
     <p class="dear" id="dear"></p>
     <p class="note" id="note"></p>
     <p class="sign" id="sign"></p>
-    <button class="action" id="to-gifts">See your gifts →</button>
+    <button class="coral" id="explore">Explore your world →</button>
   </article>
+</div>
+<div class="ui toast" id="toast" hidden role="status"><b id="toast-title"></b><span id="toast-text"></span></div>
+<aside class="ui player" id="player" hidden aria-label="Card music">
+  <div class="deck" aria-hidden="true"><div class="vinyl"></div><div class="arm"></div></div>
+  <b id="track"></b><small id="artist"></small>
+  <button id="play">Play</button>
+  <span class="hint" id="music-hint"></span>
+</aside>
+<button class="ui mail" id="mail" hidden aria-label="Read your letter again">✉️</button>
+<p class="ui hint-pill" id="hint" hidden>Drag to look around · tap a glowing ✨ gift to open it · tap VR in a headset browser · <a href="/">Make your own card</a></p>
+<p class="ui status" id="status" role="status">Unwrapping your card…</p>
 
-  <section class="gifts" id="gifts" hidden aria-label="Your three gifts"></section>
-  <div class="music" id="music" hidden></div>
-  <p id="status" class="pill" hidden role="status"></p>
-</main>
-<footer id="footer" hidden>This card was made in Fuzzy for PICO. To step inside its full 3D world, open Fuzzy on a PICO headset. <a href="/">Make your own card</a></footer>
 <script type="module">
 const $ = id => document.getElementById(id);
-const THEMES = {"north-pole":"North Pole – Santa Village",wizard:"Wizardry Magic Christmas",candyland:"Funky Candy Land"};
+// Island files, animation and gift-box positions come straight from the headset build.
+const WORLDS = {
+  "north-pole": {name: "North Pole – Santa Village", src: "/assets/card/north-pole.glb", clip: "Santa flight", yaw: -18, scale: .13, lift: .62, gifts: [[-4.48, .03, 3.10], [-5.55, .03, 1.99], [-6.12, .03, -.22]]},
+  wizard: {name: "Wizardry Magic Christmas", src: "/assets/card/academy.glb", clip: "Winter post", yaw: -30, scale: .16, lift: .3, gifts: [[-2.15, .02, 4.22], [-.82, .02, 4.42], [.54, .02, 4.35]]},
+  candyland: {name: "Funky Candy Land", src: "/assets/card/candy.glb", clip: "Candy village greetings", yaw: -30, scale: .16, lift: .35, gifts: [[-2.55, .24, 3.73], [-.88, .28, 4.00], [.66, .30, 3.92]]},
+};
 const FONTS = ["some_weatz","better_grade","bright_sunshine","bulgatti","cookie_monster","gracility","great_day","hello_ketta","lovely_home","motterdam","new_christmas_two","bleury_saint","chalk_hand_lettering","shine","sweet_getaway","simple_reason"];
 const OTF = new Set(["shine","simple_reason"]);
 const MUSIC = {"toymakers-workshop.mp3":["Toymaker's Workshop","Fuzzy original",true],"chasing-snowflakes.mp3":["Chasing Snowflakes","Geoff Harvey · Purple Planet Music"],"christmas-jazz.mp3":["Christmas Jazz","Maarten Schellekens · Sorriso"],"christmas-coming.mp3":["It's Christmas Coming","Serjilio"],"snowbound-bossa.mp3":["Snowbound Bossa","Veslair Music"]};
 const TASK = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const clean = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const show = (el, on = true) => { el.hidden = !on; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function fail(message){
-  $("title").textContent = "Fuzzy";
-  $("subtitle").textContent = message;
-  $("footer").hidden = false;
-}
+function fail(message) { $("status").textContent = message; $("present").setAttribute("visible", false); }
 
 const id = (location.pathname.match(/^\/card\/(fzy_[a-f0-9]{32})\/?$/) || [])[1];
 let card = null;
@@ -112,66 +174,111 @@ else try {
   else card = await response.json();
 } catch { fail("This card couldn’t be loaded. Check your connection and open the link again."); }
 
+const scene = $("scene");
+if (!scene.hasLoaded) await new Promise(r => scene.addEventListener("loaded", r, {once: true}));
+
+// World look: the same 360° sky, ground and snow the headset shows for the sender's world.
+const theme = card && WORLDS[card.theme] ? card.theme : "north-pole", world = WORLDS[theme];
+document.body.dataset.theme = theme;
+$("sky").setAttribute("stage-sky", `world: ${theme}`);
+
 if (card) {
   const s = card.snapshot || {};
   const to = clean(s.to, 40), from = clean(s.from, 40) || "Santa";
-  document.body.dataset.theme = THEMES[card.theme] ? card.theme : "north-pole";
   document.title = from === "Santa" ? "A Fuzzy card for you" : `A Fuzzy card from ${from}`;
-  $("title").textContent = `A Surprise Card from ${from}`;
-  $("subtitle").textContent = THEMES[document.body.dataset.theme];
-  $("present-label").textContent = to ? `For ${to} · tap to open` : "Tap to open";
-  $("present").hidden = false;
+  $("title-line").textContent = `A Surprise Card from ${from}`;
+  $("open-label").textContent = to ? `For ${to}, from ${from}` : `A gift from ${from}`;
+  $("status").hidden = true;
+  show($("open-gift"));
 
-  // The letter, exactly as the headset writes it.
+  // The island loads (hidden) while the receiver looks at the present.
+  const island = $("island");
+  island.setAttribute("gltf-model", `url(${world.src})`);
+  island.setAttribute("animation-mixer", `clip: ${world.clip}; loop: repeat`);
+  island.object3D.rotation.y = THREE.MathUtils.degToRad(world.yaw);
+  island.object3D.position.y = world.lift;
+  island.object3D.scale.setScalar(world.scale);
+
+  // Letter, exactly as the headset writes it.
   const font = FONTS.includes(s.noteFont) ? s.noteFont : "some_weatz";
-  const face = new FontFace("NoteHand", `url(/assets/fonts/${font}.${OTF.has(font) ? "otf" : "ttf"})`);
-  face.load().then(f => { document.fonts.add(f); $("note").style.fontFamily = $("sign").style.fontFamily = "NoteHand, cursive"; }).catch(() => {});
+  new FontFace("NoteHand", `url(/assets/fonts/${font}.${OTF.has(font) ? "otf" : "ttf"})`).load()
+    .then(f => { document.fonts.add(f); $("note").style.fontFamily = $("sign").style.fontFamily = "NoteHand, cursive"; }).catch(() => {});
   $("dear").textContent = `Dear ${to || "you"},`;
   $("note").textContent = clean(s.note, 500) || "A little Christmas warmth from me to you. Wherever we are, you have a place in my world.";
   $("sign").textContent = `With Christmas warmth,\n${from}`;
 
-  // Music chosen for the card. Only Fuzzy's own track is played on the web.
-  const [trackTitle, artist, playable] = MUSIC[card.musicTrack] || [];
+  // Music: Fuzzy's own track plays here; the others play in the headset app.
+  const [title, artist, playable] = MUSIC[card.musicTrack] || MUSIC["toymakers-workshop.mp3"];
+  $("track").textContent = title; $("artist").textContent = artist;
   let audio = null;
-  if (trackTitle) {
-    $("music").textContent = `♪ ${trackTitle} · ${artist}`;
-    if (playable) {
-      audio = new Audio("/assets/toymakers-workshop.mp3"); audio.loop = true;
-      const toggle = document.createElement("button"); toggle.textContent = "Pause music";
-      toggle.onclick = () => { if (audio.paused) { audio.play(); toggle.textContent = "Pause music"; } else { audio.pause(); toggle.textContent = "Play music"; } };
-      $("music").append(toggle);
-    }
+  if (playable) {
+    audio = new Audio("/assets/toymakers-workshop.mp3"); audio.loop = true;
+    $("play").onclick = () => audio.paused ? audio.play() : audio.pause();
+    audio.onplay = () => { $("player").classList.add("playing"); $("play").textContent = "Pause"; };
+    audio.onpause = () => { $("player").classList.remove("playing"); $("play").textContent = "Play"; };
+  } else { $("play").hidden = true; $("music-hint").textContent = "Plays in Fuzzy on PICO"; }
+
+  // Unpacking: the present wiggles, glows and bursts open into the island, then the letter.
+  let opened = false;
+  async function open() {
+    if (opened) return; opened = true;
+    $("open-gift").hidden = true; audio?.play().catch(() => {});
+    const present = $("present").object3D, burst = $("burst");
+    $("present").removeAttribute("slow-spin");
+    for (let i = 0; i < 6; i++) { present.rotation.z = (i % 2 ? -1 : 1) * .12; present.scale.set(1.5 * (i % 2 ? 1.06 : .95), 1.5 * (i % 2 ? .94 : 1.06), 1.5); await wait(110); }
+    present.rotation.z = 0;
+    burst.setAttribute("visible", true);
+    burst.setAttribute("animation__grow", "property: scale; from: 0.2 0.2 0.2; to: 6 6 6; dur: 900; easing: easeOutQuad");
+    burst.setAttribute("animation__fade", "property: material.opacity; from: 0.95; to: 0; dur: 900; easing: easeInQuad");
+    $("present").setAttribute("animation__out", "property: scale; to: 0.01 0.01 0.01; dur: 600; easing: easeInBack");
+    await wait(650);
+    $("present").setAttribute("visible", false); $("present").classList.remove("clickable");
+    const pivot = $("island-pivot"); pivot.setAttribute("visible", true); pivot.object3D.scale.setScalar(.01);
+    pivot.setAttribute("animation__in", "property: scale; from: 0.01 0.01 0.01; to: 1 1 1; dur: 1100; easing: easeOutBack");
+    await wait(900);
+    show($("player")); show($("mail")); show($("hint")); show($("letter-scrim")); $("explore").focus();
   }
+  $("open-btn").onclick = open;
+  $("present").addEventListener("click", open);
+  $("explore").onclick = () => { $("letter-scrim").hidden = true; };
+  $("mail").onclick = () => { show($("letter-scrim")); $("explore").focus(); };
 
-  $("present").onclick = () => {
-    $("present").disabled = true; $("present").classList.add("opening");
-    audio?.play().catch(() => {});
-    setTimeout(() => { $("present").hidden = true; $("letter").hidden = false; $("music").hidden = !trackTitle; $("to-gifts").focus(); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1500);
-  };
-
-  // Three gifts: the sender's Tripo models when available, otherwise what they described.
+  // Gift boxes on the island glow; tapping one lifts the sender's gift out above it.
   const prompts = Array.isArray(s.giftPrompts) ? s.giftPrompts : [], tasks = Array.isArray(s.giftTasks) ? s.giftTasks : [];
-  for (let i = 0; i < 3; i++) {
-    const box = document.createElement("button"), prompt = clean(prompts[i], 120), task = String(tasks[i] || "");
-    box.className = "box"; box.setAttribute("aria-label", `Open gift ${i + 1}`);
-    box.innerHTML = `<div class="wrap"><i></i></div><b>Gift ${i + 1}</b><small>Tap to unwrap</small>`;
-    box.onclick = async () => {
-      if (box.classList.contains("open")) return;
-      box.classList.add("open"); box.setAttribute("aria-label", `Gift ${i + 1}` + (prompt ? `: ${prompt}` : ""));
-      box.querySelector("small").textContent = prompt || "A little surprise from " + from;
-      if (!TASK.test(task)) { box.querySelector("b").textContent = "🎁 Gift " + (i + 1); return; }
-      const viewer = document.createElement("model-viewer");
-      viewer.setAttribute("camera-controls", ""); viewer.setAttribute("auto-rotate", ""); viewer.setAttribute("interaction-prompt", "none");
-      viewer.setAttribute("alt", prompt || `Gift ${i + 1}`); box.querySelector("b").after(viewer);
-      try {
-        const response = await fetch(`/api/tripo?download=1&asset=object&taskId=${encodeURIComponent(task)}`);
-        if (!response.ok) throw Error();
-        viewer.src = URL.createObjectURL(await response.blob());
-      } catch { viewer.remove(); box.querySelector("b").textContent = "🎁 Gift " + (i + 1); }
-    };
-    $("gifts").append(box);
+  world.gifts.forEach(([x, y, z], i) => {
+    const orb = document.createElement("a-entity");
+    orb.classList.add("clickable");
+    orb.setAttribute("geometry", "primitive: sphere; radius: 0.8");
+    orb.setAttribute("material", "color: #ffd98a; shader: flat; fog: false; transparent: true; opacity: 0.92");
+    orb.setAttribute("position", `${x} ${y + 1.4} ${z}`);
+    orb.setAttribute("animation__bob", `property: position; to: ${x} ${y + 1.8} ${z}; dir: alternate; loop: true; dur: 1400; easing: easeInOutSine`);
+    orb.addEventListener("click", () => openGift(i, orb, [x, y, z]));
+    island.appendChild(orb);
+  });
+  async function openGift(i, orb, [x, y, z]) {
+    if (orb.dataset.opened) return; orb.dataset.opened = "1";
+    orb.classList.remove("clickable"); orb.setAttribute("visible", false);
+    const prompt = clean(prompts[i], 160), task = String(tasks[i] || "");
+    $("toast-title").textContent = `Gift ${i + 1} from ${from}`;
+    $("toast-text").textContent = prompt || "A little surprise, made just for you.";
+    show($("toast")); clearTimeout(openGift.timer); openGift.timer = setTimeout(() => show($("toast"), false), 5000);
+    const gift = document.createElement("a-entity");
+    gift.setAttribute("position", `${x} ${y + 1.6} ${z}`); gift.setAttribute("slow-spin", "speed: 35");
+    island.appendChild(gift);
+    let url = null;
+    if (TASK.test(task)) try {
+      const r = await fetch(`/api/tripo?download=1&asset=object&taskId=${encodeURIComponent(task)}`);
+      if (r.ok) url = URL.createObjectURL(await r.blob());
+    } catch {}
+    gift.addEventListener("model-loaded", () => {
+      // Fit any generated model to about the size of the gift box it came from, then pop it in.
+      const mesh = gift.getObject3D("mesh"), size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+      mesh.scale.multiplyScalar(.35 / Math.max(size.x, size.y, size.z, .0001)); // about 35 cm tall in the world
+      gift.object3D.scale.setScalar(.01);
+      gift.setAttribute("animation__pop", "property: scale; from: 0.01 0.01 0.01; to: 1 1 1; dur: 700; easing: easeOutBack");
+    }, {once: true});
+    gift.setAttribute("gltf-model", `url(${url || "/assets/card/unpacking-gift.glb"})`);
   }
-  $("to-gifts").onclick = () => { $("letter").querySelector(".action").hidden = true; $("gifts").hidden = false; $("footer").hidden = false; $("gifts").scrollIntoView({behavior: "smooth", block: "center"}); };
 }
 </script>
 </body>
