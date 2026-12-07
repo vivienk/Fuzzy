@@ -61,6 +61,13 @@ object TripoGiftClient {
         try {
             val text = if (connection.responseCode in 200..299) connection.inputStream.bufferedReader().use { reader -> reader.readText() } else readError(connection)
             val json = JSONObject(text)
+            // The proxy won't pay for the same gift twice: a repeat prompt answers 409 with the
+            // earlier task's id, so pick that task back up instead of failing.
+            val earlierTask = json.optString("taskId")
+            if (connection.responseCode == 409 && earlierTask.matches(Regex("[A-Za-z0-9-]{8,}"))) {
+                android.util.Log.i("FuzzyWorlds", "Reusing earlier Tripo task for a repeated gift prompt")
+                return@withContext json
+            }
             if (connection.responseCode !in 200..299) error(json.optString("error", "Tripo request failed."))
             json
         } finally {
