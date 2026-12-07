@@ -1,6 +1,7 @@
 package com.fuzzy.christmas.content
 
 import com.fuzzy.christmas.model.*
+import com.fuzzy.christmas.network.FuzzyCardClient
 import com.fuzzy.christmas.network.TripoGiftClient
 import android.content.Context
 import android.media.AudioAttributes
@@ -31,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +58,7 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialPointerEvent
 import com.pico.spatial.ui.geometry.Offset3D
 import kotlinx.coroutines.*
 import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -74,12 +77,44 @@ private val objectTargets = mapOf(
     "santa-cookie" to ObjectTargetSpec("Santa cookie", "🎅", "Make a wish", Vector3(.86f, 1.75f, .27f)),
     "courier" to ObjectTargetSpec("Gift courier", "🎁", "Open delivery", Vector3(3.17f, 1.4f, 3.42f)),
 )
+// Moose feeding is prompted by a single, occasional thought bubble.  Keeping the two moose
+// out of the always-visible character set prevents duplicate carrots over the same characters.
+private val characterBubbleKeys = objectTargets.keys - setOf("fish", "feed-adult", "feed-calf")
+private val santaGiftIdeas = listOf(
+    "A tiny red bicycle with a holly-filled basket",
+    "A steaming mug of cocoa with tiny marshmallows",
+    "A cozy snow globe with a miniature Christmas village",
+    "A cheerful little reindeer wearing a cranberry scarf",
+    "A golden music box with a dancing snowflake",
+    "A hand-painted sled piled with wrapped presents",
+)
 private fun Entity.transform() = components[TransformComponent::class.java]
 
 private const val TAG = "FuzzyWorlds"
 private const val SOUNDTRACK_TAG = "FuzzySoundtrack"
 
 private data class MusicChoice(val asset: String, val title: String, val artist: String)
+private data class NoteFontChoice(val key: String, val label: String, val resource: Int)
+private val noteFontChoices = listOf(
+    NoteFontChoice("some_weatz", "Some Weatz", com.fuzzy.christmas.R.font.some_weatz),
+    NoteFontChoice("better_grade", "Better Grade", com.fuzzy.christmas.R.font.better_grade),
+    NoteFontChoice("bright_sunshine", "Bright Sunshine", com.fuzzy.christmas.R.font.bright_sunshine),
+    NoteFontChoice("bulgatti", "Bulgatti", com.fuzzy.christmas.R.font.bulgatti),
+    NoteFontChoice("cookie_monster", "Cookie Monster", com.fuzzy.christmas.R.font.cookie_monster),
+    NoteFontChoice("gracility", "Gracility", com.fuzzy.christmas.R.font.gracility),
+    NoteFontChoice("great_day", "Great Day", com.fuzzy.christmas.R.font.great_day),
+    NoteFontChoice("hello_ketta", "Hello Ketta", com.fuzzy.christmas.R.font.hello_ketta),
+    NoteFontChoice("lovely_home", "Lovely Home", com.fuzzy.christmas.R.font.lovely_home),
+    NoteFontChoice("motterdam", "Motterdam", com.fuzzy.christmas.R.font.motterdam),
+    NoteFontChoice("new_christmas_two", "New Christmas Two", com.fuzzy.christmas.R.font.new_christmas_two),
+    NoteFontChoice("bleury_saint", "Bleury Saint", com.fuzzy.christmas.R.font.bleury_saint),
+    NoteFontChoice("chalk_hand_lettering", "Chalk Hand Lettering", com.fuzzy.christmas.R.font.chalk_hand_lettering),
+    NoteFontChoice("shine", "Shine", com.fuzzy.christmas.R.font.shine),
+    NoteFontChoice("sweet_getaway", "Sweet Getaway", com.fuzzy.christmas.R.font.sweet_getaway),
+    NoteFontChoice("simple_reason", "The Simple Reason", com.fuzzy.christmas.R.font.simple_reason),
+)
+@Composable
+private fun noteFontFamily(key: String): FontFamily = FontFamily(Font(noteFontChoices.firstOrNull { it.key == key }?.resource ?: com.fuzzy.christmas.R.font.some_weatz))
 private val musicChoices = listOf(
     MusicChoice("toymakers-workshop.mp3", "Toymaker's Workshop", "Fuzzy original"),
     MusicChoice("chasing-snowflakes.mp3", "Chasing Snowflakes", "Geoff Harvey · Purple Planet Music"),
@@ -174,7 +209,7 @@ private class WorldScene(
 
     @MainThread
     fun playActivity(name: String): Boolean {
-        val animation = world.getAnimationResources().firstOrNull { it.getName() == name } ?: return false
+        val animation = world.getAnimationResources().firstOrNull { it.getName().equals(name, ignoreCase = true) } ?: return false
         activityPlaybacks += world.playAnimation(animation)
         return true
     }
@@ -309,7 +344,7 @@ private suspend fun loadWorldScene(context: Context, island: WinterWorld): World
         val skyAsset = when (island) {
             WinterWorld.Village -> "village-sky.glb"
             WinterWorld.Academy -> "academy-sky.glb"
-            WinterWorld.Candy -> "candy-sky.glb"
+            WinterWorld.Candy -> "candy-sky-360.glb"
         }
         val sky = load(skyAsset).also(scene::addChild)
         val effectStem = when (island) {
@@ -469,27 +504,39 @@ private fun WorldVolume(
 ) {
     val context = LocalContext.current
     val prefs = remember(island) { context.getSharedPreferences(if (island == WinterWorld.Village) "fuzzy_keepsakes_v2" else "fuzzy_keepsakes_${island.name}", 0) }
+    // Music belongs to the card, rather than a particular theme.  Theme-specific preferences
+    // caused a switch to Wizard/Candy to silently replace the creator's selected track.
+    val musicPrefs = remember(context) { context.getSharedPreferences("fuzzy_music", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     // A receiver starts with Santa's gift, then deliberately opens into the card world.
     var greeting by remember(island) { mutableStateOf(GreetingState(opened = false, lightsOn = true, kept = prefs.getBoolean("christmas_kept", false))) }
-    var editor by remember(island) { mutableStateOf(EditorState.restore(prefs.getString("message", null), prefs.getString("decorations", null), prefs.getBoolean("mail_read", false))) }
+    var editor by remember(island) { mutableStateOf(EditorState.restore(prefs.getString("message", null), prefs.getString("decorations", null), prefs.getBoolean("mail_read", false), prefs.getString("note_font", null))) }
     var draft by remember(island) { mutableStateOf(editor.note) }
-    var giftPrompt by remember(island) { mutableStateOf("A tiny snow globe with a glowing North Pole village") }
+    // Creator cards start as genuinely empty presents. A creator can write an idea or invite
+    // Santa to suggest one; no preset is silently selected for a generated gift.
+    val giftPrompts = remember(island) { mutableStateListOf("", "", "") }
+    var recipientEmail by remember(island) { mutableStateOf("") }
+    // Temporary no-account sharing creates an immutable public card URL.  Keep it in the
+    // creator session so its owner can copy it or return to the local preview.
+    var sharedCardUrl by remember(island) { mutableStateOf<String?>(null) }
+    var fontPickerExpanded by remember(island) { mutableStateOf(false) }
     var saving by remember(island) { mutableStateOf(false) }
+    // A received card is read before it is explored. Closing the letter is the deliberate
+    // transition into the living world behind it.
     var showLetter by remember(island) { mutableStateOf(false) }
     // Android's accessibility/developer animation scale must not freeze spatial-world animation.
     // Pausing is an explicit in-app choice only.
     var paused by remember { mutableStateOf(false) }
     var musicEnabled by remember { mutableStateOf(true) }
-    var saveCardPrompt by remember { mutableStateOf(false) }
     val openedReceiverGifts = remember(island) { mutableStateListOf<Int>() }
-    var musicTrack by remember(island) { mutableStateOf(prefs.getString("music_track", musicChoices.first().asset) ?: musicChoices.first().asset) }
+    var giftHintVisible by remember(island) { mutableStateOf(false) }
+    var musicTrack by remember { mutableStateOf(musicPrefs.getString("music_track", musicChoices.first().asset) ?: musicChoices.first().asset) }
     val selectedMusic = musicChoices.firstOrNull { it.asset == musicTrack } ?: musicChoices.first()
     val soundtrack = remember(context, musicTrack) { createSoundtrack(context.applicationContext, musicTrack) }
     var loading by remember(island) { mutableStateOf(true) }
     var error by remember(island) { mutableStateOf<String?>(null) }
     var status by remember(island) { mutableStateOf("A little Christmas warmth, waiting for you.") }
-    var generatingSlot by remember(island) { mutableStateOf<Int?>(null) }
+    val generatingSlots = remember(island) { mutableStateListOf<Int>() }
     var generationProgress by remember(island) { mutableFloatStateOf(0f) }
     var fishingUntil by remember(island) { mutableLongStateOf(0L) }
     var reelDeadline by remember(island) { mutableLongStateOf(0L) }
@@ -499,8 +546,10 @@ private fun WorldVolume(
     var giftRevealSlot by remember(island) { mutableIntStateOf(-1) }
     var giftRevealUntil by remember(island) { mutableLongStateOf(0L) }
     var mooseThoughtIndex by remember(island) { mutableStateOf<Int?>(null) }
+    var mooseFedUntil by remember(island) { mutableLongStateOf(0L) }
     var carrierOffset by remember(island) { mutableStateOf<Vector3?>(null) }
     var dragYaw by remember(island) { mutableFloatStateOf(0f) }
+    var autoSpin by remember(island) { mutableStateOf(true) }
     var gestureScale by remember(island) { mutableFloatStateOf(1f) }
     var twoHandStartDistance by remember(island) { mutableFloatStateOf(0f) }
     var twoHandStartScale by remember(island) { mutableFloatStateOf(1f) }
@@ -601,6 +650,23 @@ private fun WorldVolume(
             }
         }
     }
+    LaunchedEffect(opened, creatorMode, loading, error) {
+        if (opened && !creatorMode && !loading && error == null) {
+            showLetter = true
+            // Persistence is handled by the normal mailbox action after this welcome view;
+            // keeping this transition local avoids doing I/O while the scene is attaching.
+            // A receiver's first welcome note is always set in Some Weatz. Creator-selected
+            // handwriting remains available when composing a new card afterward.
+            editor = editor.copy(read = true, noteFont = "some_weatz")
+        }
+    }
+    LaunchedEffect(opened, creatorMode, loading, openedReceiverGifts.size) {
+        giftHintVisible = false
+        if (opened && !creatorMode && !loading && openedReceiverGifts.size < 3) {
+            delay(120_000L)
+            if (openedReceiverGifts.size < 3) giftHintVisible = true
+        }
+    }
     LaunchedEffect(currentScene, island, opened, paused) {
         currentScene?.playback?.let {
             // PICO may report the spatial volume as background while it is still visible in the
@@ -658,7 +724,7 @@ private fun WorldVolume(
         scope.launch {
             val succeeded = withContext(Dispatchers.IO) {
                 prefs.edit().putString("message", candidate.note).putString("decorations", candidate.decorations.joinToString(","))
-                    .putBoolean("mail_read", candidate.read).putBoolean("christmas_kept", greeting.kept || keep)
+                    .putBoolean("mail_read", candidate.read).putString("note_font", candidate.noteFont).putBoolean("christmas_kept", greeting.kept || keep)
                     .putBoolean("tree_lit", lit).commit()
             }
             if (succeeded) { editor = candidate; if (keep) greeting = greeting.saveResult(true); status = message }
@@ -683,7 +749,7 @@ private fun WorldVolume(
         vinylSwapStarted = SystemClock.uptimeMillis()
         musicTrack = choice.asset
         musicEnabled = true
-        prefs.edit().putString("music_track", choice.asset).apply()
+        musicPrefs.edit().putString("music_track", choice.asset).apply()
         status = "${choice.title} is now playing."
     }
     fun readMail() {
@@ -692,31 +758,36 @@ private fun WorldVolume(
     }
     fun generateFromGiftBox(slot: Int) {
         val existing = currentScene?.takeIf { it.island == island }?.generatedGifts ?: return
-        if (saving || generatingSlot != null || slot != existing.size || slot !in 0..2) return
-        if (giftPrompt.trim().length < 3) { status = "Describe the gift in at least three characters."; return }
-        generatingSlot = slot
+        val prompt = giftPrompts.getOrNull(slot)?.trim().orEmpty()
+        if (saving || slot in generatingSlots || slot in existing || slot !in 0..2) return
+        if (prompt.length < 3) { status = "Describe Gift ${slot + 1} in at least three characters."; return }
+        generatingSlots += slot
         generationProgress = 0f
-        status = "Submitting your gift to Tripo…"
+        status = "Submitting Gift ${slot + 1} to Tripo…"
         scope.launch {
             try {
-                val task = TripoGiftClient.begin(giftPrompt.trim())
+                val task = TripoGiftClient.begin(prompt)
                 var current = task
                 while (!current.finished) {
                     delay(2_000)
                     current = TripoGiftClient.status(task.taskId)
                     generationProgress = current.progress / 100f
-                    status = "Tripo is making your gift… ${current.progress}%"
+                status = "Tripo is making Gift ${slot + 1}… ${current.progress}%"
                 }
                 status = "Downloading your finished gift…"
                 val model = TripoGiftClient.download(context, task.taskId)
-                val generated = Entity.loadSuspend(uriString = model.toURI().toString())
+                // Let PICO construct the canonical file:// URI. On Android, File.toURI()
+                // produced file:/..., which the spatial loader rejects.
+                val generated = Entity.loadSuspend(model)
                 val scene = currentScene?.takeIf { it.island == island } ?: error("The world changed before the gift arrived.")
                 val anchor = scene.giftBoxAnchors.getOrNull(slot) ?: error("Gift box location is unavailable.")
                 generated.transform()?.apply {
                     setPosition(Vector3(anchor.x, anchor.y + .8f, anchor.z))
                     // A generated asset is authored at real-object scale; match the readable
                     // miniature scale of the card rather than silently substituting a preset.
-                    setScaleVector(Vector3(3.24f))
+                    // Tripo meshes arrive much larger than the miniature card props. Keep the
+                    // generated surprise at 30% of the former size (70% smaller).
+                    setScaleVector(Vector3(.972f))
                 }
                 scene.world.addChild(generated)
                 scene.generatedGifts[slot]?.let { old -> if (old.valid) { old.removeFromParent(); old.destroy() } }
@@ -727,7 +798,7 @@ private fun WorldVolume(
                 status = failure.message ?: "Tripo could not make this gift. Please try again."
             } finally {
                 generationProgress = 0f
-                generatingSlot = null
+                generatingSlots.remove(slot)
             }
         }
     }
@@ -759,7 +830,25 @@ private fun WorldVolume(
                 musicEnabled = !musicEnabled
                 status = if (musicEnabled) "The record player is playing." else "The record player is paused."
             }
-            "feed-adult", "feed-calf", "fish", "owl", "postman", "greeter", "santa-cookie", "courier" -> activeObjectTarget = action
+            "feed-adult" -> {
+                scene.playActivity("Feed Adult moose")
+                mooseThoughtIndex = 0
+                mooseFedUntil = SystemClock.uptimeMillis() + 2_200L
+                status = "The moose happily takes the carrot."
+            }
+            "feed-calf" -> {
+                scene.playActivity("Feed Moose calf")
+                mooseThoughtIndex = 1
+                mooseFedUntil = SystemClock.uptimeMillis() + 2_200L
+                status = "The little moose takes its carrot."
+            }
+            "fish" -> {
+                activeObjectTarget = "fish"
+                fishingStep = 2
+                fishingUntil = SystemClock.uptimeMillis() + 2_000L
+                status = "Line cast—wait for a bite."
+            }
+            "owl", "postman", "greeter", "santa-cookie", "courier" -> activeObjectTarget = action
         }
         action?.removePrefix("gift-")?.toIntOrNull()?.let { slot ->
             if (creatorMode) generateFromGiftBox(slot)
@@ -851,6 +940,14 @@ private fun WorldVolume(
                 it.transform()?.setPosition(Vector3(-.36f, .18f, -.38f))
                 content.addEntity(it)
             }
+            attachments.entity("snowfall")?.let {
+                attachmentEntities["snowfall"] = it
+                // A transparent, near-world layer keeps flakes visibly falling through the
+                // island volume on every theme instead of disappearing into the rear backdrop.
+                it.transform()?.setPosition(Vector3(0f, .48f, .24f))
+                it.enabled = false
+                content.addEntity(it)
+            }
             attachments.entity("controls")?.let {
                 attachmentEntities["controls"] = it
                 // Keep the editor in the user's near-right field of view, clearly forward of the
@@ -868,9 +965,16 @@ private fun WorldVolume(
             }
             attachments.entity("create")?.let {
                 attachmentEntities["create"] = it
-                // Keep Create inside the headset's lower central field rather than below it.
-                it.transform()?.setPosition(Vector3(.08f, -.08f, .82f))
+                // Receiver creation is a small companion action directly below the record
+                // player, not a blocking world-size popup.
+                it.transform()?.setPosition(Vector3(.48f, -.20f, .92f))
                 it.enabled = true
+                content.addEntity(it)
+            }
+            attachments.entity("spin-control")?.let {
+                attachmentEntities["spin-control"] = it
+                it.enabled = false
+                it.transform()?.setPosition(Vector3(-.05f, .58f, .86f))
                 content.addEntity(it)
             }
             attachments.entity("open-gift")?.let {
@@ -931,14 +1035,41 @@ private fun WorldVolume(
                 it.enabled = false
                 content.addEntity(it)
             }
+            characterBubbleKeys.forEach { action ->
+                attachments.entity("character-$action")?.let {
+                    attachmentEntities["character-$action"] = it
+                    it.enabled = false
+                    content.addEntity(it)
+                }
+            }
+            attachments.entity("gift-hint")?.let {
+                attachmentEntities["gift-hint"] = it
+                it.enabled = false
+                content.addEntity(it)
+            }
         },
         update = { _, _ ->
             // Receiver mode is intentionally world-first: no editor panel until they choose to create.
             attachmentEntities["controls"]?.enabled = creatorMode && opened
             attachmentEntities["music"]?.enabled = opened && !creatorMode && currentScene != null
-            attachmentEntities["create"]?.enabled = opened && !creatorMode && openedReceiverGifts.size >= 3
+            val activeCharacterActions = when (island) {
+                WinterWorld.Village -> setOf("feed-adult", "feed-calf")
+                WinterWorld.Academy -> setOf("owl")
+                WinterWorld.Candy -> setOf("postman", "greeter", "santa-cookie", "courier")
+            }
+            characterBubbleKeys.forEach { action ->
+                attachmentEntities["character-$action"]?.enabled = opened && !creatorMode && currentScene != null && action in activeCharacterActions
+            }
+            attachmentEntities["gift-hint"]?.enabled = opened && !creatorMode && giftHintVisible && currentScene != null
+            // Creation is available directly below the record player once the receiver world is
+            // open. It must not silently disappear because an optional gift was left unopened.
+            attachmentEntities["create"]?.enabled = opened && !creatorMode && currentScene != null
+            attachmentEntities["spin-control"]?.enabled = opened && !creatorMode && currentScene != null
             attachmentEntities["title"]?.enabled = opened
-            attachmentEntities["backdrop"]?.enabled = opened
+            // Candy Land now has a real enclosing native sky dome. Do not place the old flat
+            // backdrop card in front of it, or it would break the 360° illusion.
+            attachmentEntities["backdrop"]?.enabled = opened && island != WinterWorld.Candy
+            attachmentEntities["snowfall"]?.enabled = opened && currentScene != null
             attachmentEntities["open-gift"]?.enabled = !opened && !loading && error == null
             entryGiftTarget.enabled = !opened && !loading && error == null
             // Fishing has its own compact in-world reel pill; other characters retain the shared bubble.
@@ -950,7 +1081,7 @@ private fun WorldVolume(
             attachmentEntities["fish-count"]?.enabled = island == WinterWorld.Village && fishCaught > 0
             attachmentEntities["fishing-status"]?.enabled = activeObjectTarget == "fish" && fishingStep in setOf(0, 1, 2, 3, 4, 5)
             attachmentEntities["gift-reveal"]?.enabled = SystemClock.uptimeMillis() < giftRevealUntil
-            attachmentEntities["gift-progress"]?.enabled = generatingSlot != null
+            attachmentEntities["gift-progress"]?.enabled = generatingSlots.isNotEmpty()
             attachmentEntities["music"]?.transform()?.setPosition(
                 Vector3(.48f + musicOffsetX, .28f + musicOffsetY, .92f),
             )
@@ -971,15 +1102,20 @@ private fun WorldVolume(
             }
 
             val activeScene = scene?.takeIf { it.island == island }
+            // One shared yaw keeps every attached bubble/card exactly over its world object
+            // while the island eases through its ambient rotation.
+            val worldYaw = island.viewYaw + angle + dragYaw + if (autoSpin) clock * 3.2f * (clock / 5f).coerceIn(0f, 1f) else 0f
             // A receiver should see only the wrapped gift at entry.  Keeping the scene alive
             // here made a small island leak out beside the box before it was opened.
             scene?.world?.enabled = activeScene != null && opened
             scene?.gift?.enabled = activeScene != null && reveal < .95f
             activeScene?.let { activeWorld ->
                 activeWorld.world.transform()?.apply {
+                    // Give each world the gentle living turn of the card reference. It eases in
+                    // over the first few seconds so it never fights a user's manual drag.
                     setPosition(island.position)
                     setScaleVector(Vector3(maxOf(.01f, reveal * island.scale * gestureScale)))
-                    setEulerAngles(EulerAngles(0f, island.viewYaw + angle + dragYaw, 0f))
+                    setEulerAngles(EulerAngles(0f, worldYaw, 0f))
                 }
                 activeWorld.setMotionRunning(opened && !paused)
                 activeWorld.sky?.enabled = opened
@@ -997,19 +1133,24 @@ private fun WorldVolume(
                 activeWorld.treeLights?.enabled = true
                 activeWorld.effectsRoot?.enabled = opened && !paused
                 activeWorld.parcelParts.forEachIndexed { slot, parts ->
-                    parts.forEach { it.enabled = if (creatorMode) slot >= editor.decorations.size else slot !in openedReceiverGifts }
+                    // Creator presents stay wrapped until their matching Tripo gift finishes.
+                    parts.forEach { it.enabled = if (creatorMode) slot !in activeWorld.generatedGifts else slot !in openedReceiverGifts }
                 }
                 // Imported emissive materials are inconsistent on PICO hardware, so make every
                 // unopened present visibly inviting with a pulsing native point-light.
                 activeWorld.giftBoxes.forEachIndexed { slot, box ->
                     if (box == null) return@forEachIndexed
-                    val unopened = !creatorMode && slot !in openedReceiverGifts
+                    val unopened = (!creatorMode && slot !in openedReceiverGifts) ||
+                        (creatorMode && slot !in activeWorld.generatedGifts)
                     val pulse = 18f + 14f * ((sin(clock * 4.4f + slot) + 1f) * .5f)
                     box.components.set(PointLightComponent(Color4(1f, .66f, .14f, 1f), if (unopened) pulse else 0f, .9f))
                 }
                 for ((key, node) in activeWorld.variants) {
                     node.enabled = if (creatorMode) {
-                        editor.decorations.getOrNull(key.first) == key.second && key.first !in activeWorld.generatedGifts
+                        // A blank creator gift box stays truly empty. The generated GLB becomes
+                        // its content only after a prompt has been made, so no reindeer leaks
+                        // through a present before the creator prepares it.
+                        false
                     } else {
                         key.first in openedReceiverGifts && key.second == DECORATION_TYPES[key.first]
                     }
@@ -1045,7 +1186,7 @@ private fun WorldVolume(
             // The alert follows the mailbox, while facing the reader for a reliable tap target.
             attachmentEntities["mailbox"]?.let { alert ->
                 alert.enabled = activeScene != null && opened && !loading && error == null && !showLetter
-                val radians = (island.viewYaw + angle + dragYaw) * PI.toFloat() / 180f
+                val radians = worldYaw * PI.toFloat() / 180f
                 val anchor = carrierOffset
                 val x = anchor?.x ?: island.mailbox.x
                 val z = anchor?.z ?: island.mailbox.z
@@ -1062,6 +1203,34 @@ private fun WorldVolume(
                 )
             }
             attachmentEntities["letter"]?.enabled = activeScene != null && showLetter && opened
+            // Character actions are small icon bubbles in the world itself, not a menu. Their
+            // transform uses the same island yaw as the object so they never drift apart while
+            // the card is turning.
+            characterBubbleKeys.forEach { action ->
+                attachmentEntities["character-$action"]?.let { bubble ->
+                    val anchor = objectTargets[action]?.anchor ?: return@let
+                    val radians = worldYaw * PI.toFloat() / 180f
+                    val scale = island.scale * reveal * gestureScale
+                    bubble.transform()?.setPosition(Vector3(
+                        island.position.x + scale * (anchor.x * cos(radians) + anchor.z * sin(radians)),
+                        island.position.y + scale * (anchor.y + .42f),
+                        island.position.z + scale * (-anchor.x * sin(radians) + anchor.z * cos(radians)),
+                    ))
+                }
+            }
+            attachmentEntities["gift-hint"]?.let { hint ->
+                val slot = (0..2).firstOrNull { it !in openedReceiverGifts }
+                val anchor = slot?.let { activeScene?.giftBoxAnchors?.getOrNull(it) }
+                if (anchor != null) {
+                    val radians = worldYaw * PI.toFloat() / 180f
+                    val scale = island.scale * reveal * gestureScale
+                    hint.transform()?.setPosition(Vector3(
+                        island.position.x + scale * (anchor.x * cos(radians) + anchor.z * sin(radians)),
+                        island.position.y + scale * (anchor.y + 1.20f),
+                        island.position.z + scale * (-anchor.x * sin(radians) + anchor.z * cos(radians)),
+                    ))
+                }
+            }
             attachmentEntities["moose-thought"]?.let { bubble ->
                 val anchor = when (mooseThoughtIndex) {
                     0 -> Vector3(2.84f, 2.35f, 2.67f)
@@ -1070,7 +1239,7 @@ private fun WorldVolume(
                 }
                 bubble.enabled = island == WinterWorld.Village && opened && activeScene != null && anchor != null
                 anchor?.let {
-                    val radians = (island.viewYaw + angle + dragYaw) * PI.toFloat() / 180f
+                    val radians = worldYaw * PI.toFloat() / 180f
                     val scale = island.scale * reveal * gestureScale
                     bubble.transform()?.setPosition(Vector3(
                         island.position.x + scale * (it.x * cos(radians) + it.z * sin(radians)),
@@ -1082,7 +1251,7 @@ private fun WorldVolume(
             // Fishing instructions belong to the character, not a floating control window.
             attachmentEntities["fishing"]?.let { bubble ->
                 val anchor = objectTargets["fish"]?.anchor ?: return@let
-                val radians = (island.viewYaw + angle + dragYaw) * PI.toFloat() / 180f
+                val radians = worldYaw * PI.toFloat() / 180f
                 val scale = island.scale * reveal * gestureScale
                 bubble.transform()?.setPosition(Vector3(
                     island.position.x + scale * (anchor.x * cos(radians) + anchor.z * sin(radians)),
@@ -1091,7 +1260,7 @@ private fun WorldVolume(
                 ))
             }
             fun placeFishingAttachment(entity: Entity, anchor: Vector3) {
-                val radians = (island.viewYaw + angle + dragYaw) * PI.toFloat() / 180f
+                val radians = worldYaw * PI.toFloat() / 180f
                 val scale = island.scale * reveal * gestureScale
                 entity.transform()?.setPosition(Vector3(
                     island.position.x + scale * (anchor.x * cos(radians) + anchor.z * sin(radians)),
@@ -1104,7 +1273,7 @@ private fun WorldVolume(
             attachmentEntities["fishing-status"]?.let { placeFishingAttachment(it, Vector3(5.90f, .72f, 1.48f)) }
             attachmentEntities["gift-reveal"]?.let { sparkle ->
                 val anchor = activeScene?.giftBoxAnchors?.getOrNull(giftRevealSlot) ?: return@let
-                val radians = (island.viewYaw + angle + dragYaw) * PI.toFloat() / 180f
+                val radians = worldYaw * PI.toFloat() / 180f
                 val scale = island.scale * reveal * gestureScale
                 sparkle.transform()?.setPosition(Vector3(
                     island.position.x + scale * (anchor.x * cos(radians) + anchor.z * sin(radians)),
@@ -1113,9 +1282,9 @@ private fun WorldVolume(
                 ))
             }
             attachmentEntities["gift-progress"]?.let { card ->
-                val slot = generatingSlot ?: return@let
+                val slot = generatingSlots.firstOrNull() ?: return@let
                 val anchor = activeScene?.giftBoxAnchors?.getOrNull(slot) ?: return@let
-                val radians = (island.viewYaw + angle + dragYaw) * PI.toFloat() / 180f
+                val radians = worldYaw * PI.toFloat() / 180f
                 val scale = island.scale * reveal * gestureScale
                 card.transform()?.setPosition(Vector3(
                     island.position.x + scale * (anchor.x * cos(radians) + anchor.z * sin(radians)),
@@ -1127,6 +1296,9 @@ private fun WorldVolume(
         attachments = {
                 AttachmentPanel(id = "backdrop") {
                     WorldBackdrop(island, clock, paused)
+                }
+                AttachmentPanel(id = "snowfall") {
+                    IslandSnowfall(clock, paused)
                 }
                 AttachmentPanel(id = "title") {
                     Column(Modifier.width(850.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1165,7 +1337,7 @@ private fun WorldVolume(
                         Image(
                             painter = painterResource(com.fuzzy.christmas.R.drawable.letter_holly_brown),
                             contentDescription = "Open letter",
-                            modifier = Modifier.size(width = 54.dp, height = 38.dp),
+                            modifier = Modifier.size(width = 46.dp, height = 32.dp),
                         )
                         if (!editor.read) {
                             Text("1", modifier = Modifier.align(Alignment.TopEnd).padding(3.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1173,67 +1345,108 @@ private fun WorldVolume(
                     }
                 }
                 AttachmentPanel(id = "letter") {
-                    Column(Modifier.width(700.dp).heightIn(max = 900.dp).clip(RoundedCornerShape(32.dp)).background(Color(0xFFFFF8E8)).padding(32.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        Text("A LITTLE LETTER, JUST FOR YOU", color = Cranberry, fontSize = 16.sp)
-                        Text("From my world to yours", color = Cocoa, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text(editor.note, color = Cocoa, fontFamily = FontFamily.Cursive, fontSize = 32.sp, lineHeight = 46.sp)
-                        Text("♡", color = Cranberry, fontSize = 36.sp)
-                        Action("Close note") { showLetter = false }
+                    Column(Modifier.width(760.dp).heightIn(max = 900.dp).clip(RoundedCornerShape(30.dp)).background(Color(0xFFFFFCF2)).border(2.dp, Color(0xFFE8D7BB), RoundedCornerShape(30.dp)).padding(34.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("A little note for you", color = Cranberry, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Dear you,", color = Cocoa, fontFamily = FontFamily.Cursive, fontSize = 34.sp)
+                        Text(editor.note, color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 30.sp, lineHeight = 45.sp)
+                        Text("With Christmas warmth,\nSanta", color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 27.sp, lineHeight = 38.sp)
+                        Button(
+                            onClick = { showLetter = false },
+                            modifier = Modifier.fillMaxWidth().height(58.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF07B70), contentColor = Color.White),
+                        ) { Text("Explore your world →", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
                 AttachmentPanel(id = "moose-thought") {
+                    val justFed = SystemClock.uptimeMillis() < mooseFedUntil
                     Button(
                         onClick = {
                             when (mooseThoughtIndex) {
-                                0 -> { currentScene?.playActivity("Feed Adult moose"); status = "The adult moose happily takes the carrot." }
-                                1 -> { currentScene?.playActivity("Feed Moose calf"); status = "The little moose takes its carrot." }
+                                0 -> {
+                                    currentScene?.playActivity("Feed Adult moose")
+                                    mooseFedUntil = SystemClock.uptimeMillis() + 2_200L
+                                    status = "The adult moose happily takes the carrot."
+                                }
+                                1 -> {
+                                    currentScene?.playActivity("Feed Moose calf")
+                                    mooseFedUntil = SystemClock.uptimeMillis() + 2_200L
+                                    status = "The little moose takes its carrot."
+                                }
                             }
-                            mooseThoughtIndex = null
                         },
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(44.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0x78FFFAF0), contentColor = Cocoa),
-                    ) { Text("🥕", fontSize = 21.sp) }
+                    ) { Text(if (justFed) "♥" else "🥕", fontSize = 19.sp) }
+                }
+                characterBubbleKeys.forEach { action ->
+                    AttachmentPanel(id = "character-$action") {
+                        Button(
+                            onClick = {
+                                when (action) {
+                                    "feed-adult" -> { currentScene?.playActivity("Feed Adult moose"); status = "The adult moose happily takes the carrot." }
+                                    "feed-calf" -> { currentScene?.playActivity("Feed Moose calf"); status = "The little moose happily takes its carrot." }
+                                    else -> status = "${objectTargets[action]?.title ?: "A friend"} says hello!"
+                                }
+                            },
+                            modifier = Modifier.size(34.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0x86FFFDF6), contentColor = Cocoa),
+                        ) { Text(objectTargets[action]?.icon ?: "✨", fontSize = 15.sp) }
+                    }
+                }
+                AttachmentPanel(id = "gift-hint") {
+                    Button(
+                        onClick = {
+                            (0..2).firstOrNull { it !in openedReceiverGifts }?.let { slot ->
+                                openedReceiverGifts += slot
+                                giftHintVisible = false
+                                giftRevealSlot = slot
+                                giftRevealUntil = SystemClock.uptimeMillis() + 2_800L
+                                status = "A special Christmas gift is revealed!"
+                            }
+                        },
+                        modifier = Modifier.size(38.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x8EFFF4CE), contentColor = Cocoa),
+                    ) { Text("🎁", fontSize = 17.sp) }
                 }
                 AttachmentPanel(id = "create") {
-                    if (saveCardPrompt) {
-                        Column(Modifier.width(500.dp).clip(RoundedCornerShape(34.dp)).background(Color(0xF0F5F0EE)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Do you want to save this 3D card?", color = Cocoa, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Text("Your receiver world will be kept on this device.", color = Cocoa, fontSize = 16.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Action("Save & create") { save(editor, "3D card saved.", keep = true); setCreatorMode(true); saveCardPrompt = false; openedReceiverGifts.clear(); editor = EditorState(); status = "Choose a theme for your new card." }
-                                Action("Cancel") { saveCardPrompt = false }
-                            }
-                        }
-                    } else if (!creatorMode) {
-                        Column(Modifier.width(390.dp).clip(RoundedCornerShape(28.dp)).background(Color(0x82FFFFFF)).border(1.dp, Color.White.copy(.9f), RoundedCornerShape(28.dp)).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Pass on the Christmas spirit and create a card for your loved ones!", color = Cocoa, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Action("Create a card") { saveCardPrompt = true }
-                        }
-                    } else {
-                        Action("← Receiver view") { setCreatorMode(false); openedReceiverGifts.clear(); status = "Receiver view restored." }
+                    Action("Create a world") {
+                        // Preserve the received card automatically, then start the blank creator flow.
+                        save(editor, "3D card saved.", keep = true)
+                        setCreatorMode(true)
+                        openedReceiverGifts.clear()
+                        editor = EditorState()
+                        status = "Choose a theme for your new card."
                     }
                 }
+                AttachmentPanel(id = "spin-control") {
+                    Button(
+                        onClick = {
+                            autoSpin = !autoSpin
+                            status = if (autoSpin) "Island rotation resumed." else "Island rotation stopped for a closer look."
+                        },
+                        modifier = Modifier.size(42.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x78FFFAF0), contentColor = Cocoa),
+                    ) { Text(if (autoSpin) "⏸" else "↻", fontSize = 18.sp) }
+                }
                 AttachmentPanel(id = "fishing") {
-                    Box(Modifier.width(125.dp).clip(RoundedCornerShape(62.dp)).background(Color(0x72FFFFFF)).border(1.dp, Color.White.copy(.85f), RoundedCornerShape(62.dp))) {
-                    Column(Modifier.padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val target = activeObjectTarget?.let(objectTargets::get)
-                        val fishingBubble = activeObjectTarget == null || activeObjectTarget == "fish"
-                        Text(if (activeObjectTarget == "fish" && fishingStep == 4) "🐟" else if (fishingBubble) "🐟" else target?.icon ?: "✨", fontSize = 19.sp)
-                        Text(if (activeObjectTarget == "fish") when (fishingStep) { 2 -> "Line is in…"; 3 -> "Fish bite!"; 4 -> "You caught one!"; else -> "Want to fish?" } else if (fishingBubble) "Ice fishing" else target?.title.orEmpty(), color = Cocoa, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        when (activeObjectTarget) {
-                            "fish" -> when (fishingStep) {
-                                0, 1 -> Action("Cast line") { fishingStep = 2; fishingUntil = SystemClock.uptimeMillis() + 2_000L }
-                                3 -> Action("Reel in") { reelInFish() }
-                                4 -> Action("Again") { fishingStep = 1 }
+                    // The elf gets one small thought bubble.  The separate compact pill below is
+                    // the only place that shows Cast/Reel status, which keeps both elements centered.
+                    Button(
+                        onClick = {
+                            activeObjectTarget = "fish"
+                            // The thought bubble is the cast action itself. This makes the
+                            // first pinch immediately visible: bobber waiting, then bite/reel.
+                            if (fishingStep == 3) {
+                                reelInFish()
+                            } else {
+                                fishingStep = 2
+                                fishingUntil = SystemClock.uptimeMillis() + 2_000L
+                                status = "Line cast—wait for a bite."
                             }
-                            "feed-adult" -> Action("Offer carrot") { currentScene?.playActivity("Feed Adult moose"); status = "The adult moose happily takes the carrot."; activeObjectTarget = null }
-                            "feed-calf" -> Action("Offer carrot") { currentScene?.playActivity("Feed Moose calf"); status = "The little moose takes its carrot."; activeObjectTarget = null }
-                            null -> Action("Go fishing") { activeObjectTarget = "fish"; fishingStep = 0 }
-                            else -> Action(target?.actionLabel ?: "Interact") { status = "${target?.title} says hello!"; activeObjectTarget = null }
-                        }
-                    }
-                    Button(onClick = { fishingStep = 0; activeObjectTarget = null }, modifier = Modifier.align(Alignment.TopEnd).size(24.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0x82FFFFFF), contentColor = Cocoa)) { Text("×", fontSize = 14.sp) }
-                    }
+                        },
+                        modifier = Modifier.size(44.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x78FFFAF0), contentColor = Cocoa),
+                    ) { Text(if (fishingStep == 4) "🐟" else "🎣", fontSize = 18.sp) }
                 }
                 AttachmentPanel(id = "fishing-bucket") {
                     Text("🪣", fontSize = 25.sp)
@@ -1243,11 +1456,11 @@ private fun WorldVolume(
                 }
                 AttachmentPanel(id = "fishing-status") {
                     val label = when (fishingStep) {
-                        0, 1 -> "🎣  Cast line"
-                        2 -> "〰  Line cast"
-                        3 -> "🎣  Reel in!"
-                        4 -> "🐟  Caught! · again"
-                        else -> "↻  Too slow · try again"
+                        0, 1 -> "🎣 Cast"
+                        2 -> "〰 Cast"
+                        3 -> "🎣 Reel!"
+                        4 -> "🐟 Again"
+                        else -> "↻ Try again"
                     }
                     Button(
                         onClick = {
@@ -1256,9 +1469,9 @@ private fun WorldVolume(
                                 3 -> reelInFish()
                             }
                         },
-                        modifier = Modifier.height(32.dp),
+                        modifier = Modifier.width(92.dp).height(28.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0x72FFFFFF), contentColor = Cocoa),
-                    ) { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                    ) { Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
                 }
                 AttachmentPanel(id = "gift-reveal") {
                     GiftRevealSparkles(clock)
@@ -1303,43 +1516,109 @@ private fun WorldVolume(
                             .padding(22.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(if (opened) "Make it yours." else "Someone is thinking of you.", color = Cocoa, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Text(if (creatorMode) "Create a snowy card" else "Someone is thinking of you.", color = Cocoa, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Text(if (creatorMode) "Choose a theme, then make three gifts for your card." else "A gift card from Santa. Tap any wrapped box to open its surprise.", color = Cocoa.copy(.72f), fontSize = 16.sp)
                         for (choice in WinterWorld.values()) {
-                            Action(choice.title, enabled = choice != island && !saving && !loading) { select(choice) }
+                            Action(choice.title, enabled = choice != island && !saving && !loading) {
+                                // Keep the card's selected track while comparing worlds.
+                                select(choice)
+                            }
                         }
                         if (creatorMode && opened && error == null) {
-                            Text("A note for someone you love", color = Cocoa, fontSize = 20.sp)
-                            TextField(value = draft, onValueChange = { draft = it.take(500) }, modifier = Modifier.fillMaxWidth(), enabled = !saving,
-                                singleLine = false, minLines = 3, maxLines = 5, textStyle = TextStyle(color = Cocoa, fontSize = 22.sp))
-                            Text("${draft.length} / 500", color = Cocoa, fontSize = 15.sp)
-                            Action("Add note to mailbox", !saving && draft.isNotBlank()) {
-                                editor.withNote(draft)?.let { save(it, "Your note is in the mailbox. Tap the envelope.") }
+                            val readySlots = currentScene?.generatedGifts?.keys.orEmpty()
+                            Text("Build three little surprises", color = Cocoa, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Text("Choose an idea from Santa's shelf or describe something one-of-a-kind. Tripo sculpts every custom idea into the matching glowing present.", color = Cocoa.copy(.72f), fontSize = 16.sp)
+                            Text("↓ Scroll for your note, music, and delivery details", color = Cranberry.copy(.82f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            (0..2).forEach { slot ->
+                                val isReady = slot in readySlots
+                                val isMaking = slot in generatingSlots
+                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(.48f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text("Present ${slot + 1}" + if (isReady) " · ready" else if (isMaking) " · being made" else " · waiting", color = Cocoa, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    TextField(value = giftPrompts[slot], onValueChange = { giftPrompts[slot] = it.take(300) }, modifier = Modifier.fillMaxWidth(), enabled = !saving && !isMaking && !isReady,
+                                        singleLine = false, minLines = 1, maxLines = 2, textStyle = TextStyle(color = Cocoa, fontSize = 16.sp))
+                                    Text("Choose a pre-made idea", color = Cocoa.copy(.72f), fontSize = 12.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Action("🚲") { giftPrompts[slot] = "A tiny red bicycle with a holly-filled basket" }
+                                        Action("☕") { giftPrompts[slot] = "A warm cup of hot cocoa with marshmallows" }
+                                        Action("🦌") { giftPrompts[slot] = "A friendly little reindeer with a cranberry scarf" }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Action("Ask Santa") {
+                                            giftPrompts[slot] = santaGiftIdeas.random()
+                                            status = "Santa suggested an idea for Present ${slot + 1}."
+                                        }
+                                        Action(if (isReady) "Gift ${slot + 1} is ready" else if (isMaking) "Generating…" else "Generate", enabled = !saving && !isMaking && !isReady) { generateFromGiftBox(slot) }
+                                    }
+                                }
                             }
-                            Text("A little more magic", color = Cocoa, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Text("Soundtrack", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Choose the music your receiver will hear.", color = Cocoa.copy(.7f), fontSize = 16.sp)
-                            musicChoices.forEach { choice ->
-                                Action(if (choice.asset == musicTrack) "✓ ${choice.title}" else choice.title, !saving) { selectMusic(choice) }
-                                Text(choice.artist, color = Cocoa.copy(.58f), fontSize = 13.sp)
+                            Text("New note", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            TextField(value = draft, onValueChange = { draft = it.take(500) }, modifier = Modifier.fillMaxWidth(), singleLine = false, minLines = 2, maxLines = 3, textStyle = TextStyle(color = Cocoa, fontSize = 16.sp))
+                            Text("Choose handwriting", color = Cocoa, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Action("${noteFontChoices.firstOrNull { it.key == editor.noteFont }?.label ?: "Some Weatz"}  ▾") {
+                                fontPickerExpanded = !fontPickerExpanded
                             }
-                            Text("Describe a one-of-a-kind gift, then tap the next glowing gift box. Tripo will create that gift—no preset is selected.", color = Cocoa, fontSize = 18.sp)
-                            TextField(value = giftPrompt, onValueChange = { giftPrompt = it.take(300) }, modifier = Modifier.fillMaxWidth(), enabled = !saving && generatingSlot == null,
-                                singleLine = false, minLines = 2, maxLines = 3, textStyle = TextStyle(color = Cocoa, fontSize = 20.sp))
-                            Text("Pinch-drag left/right to turn the island. Pinch with both hands and spread them apart to enlarge it.", color = Cocoa, fontSize = 18.sp)
-                            val tripoCount = currentScene?.generatedGifts?.size ?: 0
-                            Text("$tripoCount / 3 Tripo gifts made · Tap the next gift box to begin", color = Cocoa, fontSize = 15.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Action(if (paused) "Resume effects" else "Pause effects") { paused = !paused }
-                                Action(if (musicEnabled) "Pause music" else "Play music", soundtrack != null) { musicEnabled = !musicEnabled }
-                                Action("Read mailbox", !saving) { readMail() }
+                            if (fontPickerExpanded) {
+                                noteFontChoices.forEach { choice ->
+                                    Action((if (editor.noteFont == choice.key) "✓ " else "") + choice.label) {
+                                        editor = editor.copy(noteFont = choice.key)
+                                        fontPickerExpanded = false
+                                        status = "${choice.label} selected for your letter."
+                                    }
+                                }
                             }
-                            Action("Check headset controls") { openDiagnostics() }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Action(if (saving) "Saving…" else if (greeting.kept) "Kept ♥" else "Keep ♥", !saving) { save(editor, "Kept on this device.", keep = true) }
-                                Action("Wrap again", !saving) { greeting = greeting.wrapAgain(); showLetter = false }
+                            Text("A little Christmas warmth from me to you.", color = Cocoa, fontFamily = noteFontFamily(editor.noteFont), fontSize = 25.sp, lineHeight = 34.sp)
+                            Action("Save note") { editor.withNote(draft)?.let { save(it, "Your note is saved.") } }
+                            Text("Choose music", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            musicChoices.forEach { choice -> Action((if (choice.asset == musicTrack) "✓ " else "") + choice.title) { selectMusic(choice) } }
+                            Text("Share your card", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Make an immutable link, then paste it into any email or message.", color = Cocoa.copy(.72f), fontSize = 14.sp)
+                            if (readySlots.size < 3) Text("Finish all three gifts before creating a link (${readySlots.size}/3 ready).", color = Cocoa.copy(.65f), fontSize = 14.sp)
+                            Action("Create unique link", enabled = readySlots.size == 3 && !saving) {
+                                val cardEditor = editor.withNote(draft) ?: editor
+                                val theme = when (island) {
+                                    WinterWorld.Village -> "north-pole"
+                                    WinterWorld.Academy -> "wizard"
+                                    WinterWorld.Candy -> "candyland"
+                                }
+                                val snapshot = JSONObject()
+                                    .put("note", cardEditor.note)
+                                    .put("noteFont", cardEditor.noteFont)
+                                    .put("decorations", JSONArray(cardEditor.decorations))
+                                    .put("giftPrompts", JSONArray(giftPrompts.toList()))
+                                    .put("generatedSlots", JSONArray(readySlots.toList()))
+                                saving = true
+                                scope.launch {
+                                    try {
+                                        val shared = FuzzyCardClient.create(theme, musicTrack, snapshot)
+                                        editor = cardEditor
+                                        sharedCardUrl = shared.shareUrl
+                                        status = "Your unique card link is ready."
+                                    } catch (failure: Throwable) {
+                                        status = failure.message ?: "Could not create a share link. Please try again."
+                                    } finally {
+                                        saving = false
+                                    }
+                                }
                             }
-                        } else if (error == null) {
-                            Text("A gift card from Santa. Tap any wrapped box to open its surprise.", color = Cocoa, fontSize = 22.sp)
+                            sharedCardUrl?.let { url ->
+                                Text("Your card link", color = Cocoa, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(url, color = Cranberry, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Action("Copy URL") {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Fuzzy card", url))
+                                        status = "Card URL copied."
+                                    }
+                                    Action("Preview in Fuzzy") {
+                                        greeting = greeting.unwrap()
+                                        setCreatorMode(false)
+                                        openedReceiverGifts.clear()
+                                        status = "Receiver preview opened. Your unique URL is copied separately."
+                                    }
+                                }
+                            }
+                            Text("Email delivery will be connected next; this link works now without an account.", color = Cocoa.copy(.62f), fontSize = 13.sp)
+                            Text("Pinch-drag the island to turn it.", color = Cocoa.copy(.62f), fontSize = 14.sp)
                         }
                         if (error != null) Action("Retry") { error = null; loading = true; greeting = greeting.wrapAgain(); showLetter = false; attempt++ }
                         Text(error ?: if (loading) "Preparing your Christmas village…" else if (saving) "Saving on this device…" else status, color = Cranberry, fontSize = 18.sp)
@@ -1404,44 +1683,111 @@ private fun GlassMusicPlayer(
 }
 
 @Composable
+private fun IslandSnowfall(clock: Float, paused: Boolean) {
+    val motion = if (paused) 0f else clock
+    // This panel is transparent: the flakes sit in front of the physical island while the
+    // scenery, sky, and controls remain independently readable behind them.
+    Canvas(Modifier.width(1500.dp).height(1080.dp)) {
+        repeat(132) { index ->
+            val lane = ((index * 47) % 101) / 100f
+            val speed = 92f + (index % 13) * 12f
+            val y = ((index * 71f + motion * speed) % (size.height + 72f)) - 36f
+            val sway = sin(motion * (1.15f + index % 4) + index * .73f) * (10f + index % 8)
+            val x = size.width * lane + sway
+            val radius = when {
+                index % 12 == 0 -> 5.2f
+                index % 4 == 0 -> 3.4f
+                else -> 2.15f
+            }
+            val alpha = if (index % 7 == 0) .92f else .66f
+            drawLine(
+                Color.White.copy(alpha = alpha * .32f),
+                Offset(x - sway * .18f, y - radius * 7f),
+                Offset(x, y + radius),
+                strokeWidth = radius * .52f,
+            )
+            drawCircle(Color.White.copy(alpha = alpha), radius, Offset(x, y))
+        }
+    }
+}
+
+@Composable
 private fun WorldBackdrop(island: WinterWorld, clock: Float, paused: Boolean) {
     val motion = if (paused) 0f else clock
     Canvas(Modifier.width(2700.dp).height(1500.dp)) {
         val sky = when (island) {
             WinterWorld.Village -> listOf(Color(0xFF101A35), Color(0xFF202C49), Color(0xFF41465D), Color(0xFF806370))
-            WinterWorld.Academy -> listOf(Color(0xFF303451), Color(0xFF8986A7), Color(0xFFBBB2C6))
-            WinterWorld.Candy -> listOf(Color(0xFF83B6D6), Color(0xFFA7C7DC), Color(0xFFC6CBDC), Color(0xFFD9CFCF))
+            WinterWorld.Academy -> listOf(Color(0xFF171B3C), Color(0xFF45466F), Color(0xFF8B93BE), Color(0xFFD9E6F3))
+            WinterWorld.Candy -> listOf(Color(0xFF263C63), Color(0xFF6E8EB8), Color(0xFFB8D2E5), Color(0xFFF0F7FB))
         }
         drawRect(Brush.verticalGradient(sky))
 
         if (island == WinterWorld.Village) {
-            val drift = sin(motion * .18f) * size.width * .025f
-            val cyan = Path().apply {
-                moveTo(-size.width * .05f + drift, size.height * .40f)
-                cubicTo(size.width * .24f, size.height * .15f, size.width * .48f, size.height * .42f, size.width * 1.06f, size.height * .20f)
+            // Native adaptation of the supplied 360° aurora: a layered, slowly shifting
+            // emerald → violet → magenta light curtain, designed to remain readable on PICO.
+            val auroraColors = listOf(
+                listOf(Color(0xAA1BFF94), Color(0x865C5BFF), Color(0x7FFF54B4)),
+                listOf(Color(0x8F5DFFBF), Color(0xAA9B52FF), Color(0x7FFF63C3)),
+                listOf(Color(0x7849E8FF), Color(0x9455FF9E), Color(0x708D4EFF)),
+                listOf(Color(0x5BFF64B6), Color(0x8CB661FF), Color(0x55FF4D9D)),
+            )
+            auroraColors.forEachIndexed { layer, colors ->
+                val phase = motion * (.16f + layer * .045f) + layer * 1.7f
+                val y = size.height * (.22f + layer * .065f)
+                val amplitude = size.height * (.06f + (layer % 2) * .018f)
+                val path = Path().apply {
+                    moveTo(-size.width * .12f, y + sin(phase) * amplitude)
+                    cubicTo(
+                        size.width * .14f, y - sin(phase * 1.37f + .8f) * amplitude * 1.45f,
+                        size.width * .38f, y + cos(phase * 1.63f) * amplitude * 1.18f,
+                        size.width * .58f, y - sin(phase * 1.19f + 2f) * amplitude,
+                    )
+                    cubicTo(
+                        size.width * .74f, y + cos(phase * 1.48f + .5f) * amplitude * 1.42f,
+                        size.width * .92f, y - sin(phase * 1.24f) * amplitude * .90f,
+                        size.width * 1.12f, y + cos(phase) * amplitude,
+                    )
+                }
+                drawPath(
+                    path,
+                    brush = Brush.horizontalGradient(colors),
+                    style = Stroke(width = size.height * (.042f + layer * .012f)),
+                )
             }
-            val violet = Path().apply {
-                moveTo(-size.width * .05f - drift, size.height * .27f)
-                cubicTo(size.width * .31f, size.height * .48f, size.width * .60f, size.height * .08f, size.width * 1.06f, size.height * .34f)
+            // Occasional bright diagonal meteor, on a repeatable cadence so it stays smooth.
+            repeat(3) { star ->
+                val cycle = (motion + star * 4.1f) % 12f
+                if (cycle < 1.05f) {
+                    val progress = cycle / 1.05f
+                    val x = size.width * (.14f + star * .30f + progress * .22f)
+                    val y = size.height * (.13f + star * .09f + progress * .12f)
+                    drawLine(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0x00DDF6FF), Color(0xE8FFFFFF)),
+                            start = Offset(x - 90f, y - 52f),
+                            end = Offset(x, y),
+                        ),
+                        start = Offset(x - 90f, y - 52f),
+                        end = Offset(x, y),
+                        strokeWidth = 5f,
+                    )
+                    drawCircle(Color.White, 5.5f, Offset(x, y))
+                }
             }
-            drawPath(cyan, Color(0x403CFFE4), style = Stroke(size.height * .08f))
-            drawPath(violet, Color(0x356F77FF), style = Stroke(size.height * .065f))
         }
 
-        if (island == WinterWorld.Candy) {
-            repeat(9) { index ->
-                val x = size.width * ((index * 29 % 97) / 100f)
-                val y = size.height * (.14f + (index % 4) * .12f)
-                drawCircle(Color.White.copy(alpha = .30f), size.width * (.035f + (index % 3) * .012f), Offset(x, y))
-            }
-        } else {
-            repeat(58) { index ->
-                val x = size.width * ((index * 37 % 101) / 100f)
-                val baseY = size.height * ((index * 53 % 91) / 100f)
-                val snow = (baseY + motion * (18f + index % 9) + index * 11f) % size.height
-                val radius = if (index % 7 == 0) 4.5f else 2.5f
-                drawCircle(Color.White.copy(alpha = if (index % 5 == 0) .85f else .58f), radius, Offset(x, snow))
-            }
+        // Native Compose snow, deliberately dense and fast enough to remain obvious on a PICO
+        // headset. Imported transparent particle assets are unreliable on the OS 6 renderer.
+        repeat(190) { index ->
+            val baseX = size.width * ((index * 37 % 101) / 100f)
+            val baseY = size.height * ((index * 53 % 91) / 100f)
+            val speed = 65f + (index % 11) * 11f
+            val snow = (baseY + motion * speed + index * 17f) % (size.height + 50f) - 25f
+            val x = baseX + sin(motion * (1.2f + index % 5) + index) * (8f + index % 7)
+            val radius = if (index % 9 == 0) 5.5f else if (index % 3 == 0) 3.5f else 2.2f
+            val alpha = if (index % 6 == 0) .96f else .68f
+            drawLine(Color.White.copy(alpha = alpha * .35f), Offset(x, snow - radius * 5f), Offset(x, snow + radius), strokeWidth = radius * .55f)
+            drawCircle(Color.White.copy(alpha = alpha), radius, Offset(x, snow))
         }
 
         if (island == WinterWorld.Academy) {

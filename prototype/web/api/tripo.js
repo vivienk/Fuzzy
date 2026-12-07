@@ -100,8 +100,10 @@ module.exports=async function handler(req,res) {
   if(!process.env.TRIPO_API_KEY)return send(res,503,{error:"TRIPO_API_KEY is missing from this Vercel preview."});
   try {
     if(req.method==="GET"&&req.query?.check==="1") {
-      await tripo("/account/balance");
-      return send(res,200,{authenticated:true});
+      // Expose only the provider's balance payload, never the API key or account credentials.
+      // This lets the native app and support checks distinguish an invalid key from zero credits.
+      const balance=await tripo("/account/balance");
+      return send(res,200,{authenticated:true,balance});
     }
     if(req.method==="POST") {
       const body=req.body&&typeof req.body==="object"?req.body:await readJsonBody(req);
