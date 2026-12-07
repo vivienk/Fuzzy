@@ -30,10 +30,16 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.annotation.MainThread
@@ -560,6 +566,8 @@ private fun WorldVolume(
     // Creator gifts are shown while being made, then wrapped so the receiver unboxes them.
     var giftsWrapped by remember(island) { mutableStateOf(false) }
     var skyStageOpen by remember { mutableStateOf(false) }
+    // A creator previewing their own card sees it exactly as a receiver will: wrapped first.
+    var previewingCard by remember(island) { mutableStateOf(false) }
     val bell = remember { runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 24) }.getOrNull() }
     DisposableEffect(bell) { onDispose { bell?.release() } }
     var carrierOffset by remember(island) { mutableStateOf<Vector3?>(null) }
@@ -656,8 +664,9 @@ private fun WorldVolume(
     // PICO OS occasionally fails to route the very first hand-pinch after an app launches.
     // The receiver card therefore has a graceful self-opening fallback; a button or present
     // select still opens it immediately when the input event is available.
-    LaunchedEffect(opened, loading, error) {
-        if (!opened && !loading && error == null) {
+    LaunchedEffect(opened, loading, error, previewingCard) {
+        // A creator previewing their card opens the present themselves.
+        if (!opened && !loading && error == null && !previewingCard) {
             delay(3_500)
             if (!greeting.opened) {
                 greeting = greeting.unwrap()
@@ -681,10 +690,13 @@ private fun WorldVolume(
             showLetter = true
             // Persistence is handled by the normal mailbox action after this welcome view;
             // keeping this transition local avoids doing I/O while the scene is attaching.
-            // A receiver's first welcome note is always set in Some Weatz. Creator-selected
-            // handwriting remains available when composing a new card afterward.
-            editor = editor.copy(read = true, noteFont = "some_weatz")
+            // Santa's welcome note is always set in Some Weatz; a previewed card keeps the
+            // creator's chosen handwriting.
+            editor = if (previewingCard) editor.copy(read = true) else editor.copy(read = true, noteFont = "some_weatz")
         }
+    }
+    LaunchedEffect(opened, previewingCard) {
+        if (opened && previewingCard) musicEnabled = true
     }
     LaunchedEffect(opened, creatorMode, loading, openedReceiverGifts.size) {
         giftHintVisible = false
@@ -1011,7 +1023,8 @@ private fun WorldVolume(
             attachments.entity("spin-control")?.let {
                 attachmentEntities["spin-control"] = it
                 it.enabled = false
-                it.transform()?.setPosition(Vector3(-.05f, .58f, .86f))
+                // Bottom-left, mirroring "Create a world" on the right, so nothing sits above the island.
+                it.transform()?.setPosition(Vector3(-.82f, -.20f, .92f))
                 content.addEntity(it)
             }
             attachments.entity("open-gift")?.let {
@@ -1403,7 +1416,11 @@ private fun WorldVolume(
                 }
                 AttachmentPanel(id = "moose-thought") {
                     val justFed = SystemClock.uptimeMillis() < mooseFedUntil
-                    Button(
+                    IconBubble(
+                        icon = if (justFed) "♥" else "🥕",
+                        width = 44.dp,
+                        background = Color(0x78FFFAF0),
+                        fontSize = 19.sp,
                         onClick = {
                             android.util.Log.i(TAG, "Bubble tap moose-thought index=$mooseThoughtIndex")
                             if (mooseThoughtIndex != null) bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
@@ -1420,27 +1437,31 @@ private fun WorldVolume(
                                 }
                             }
                         },
-                        modifier = Modifier.size(44.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x78FFFAF0), contentColor = Cocoa),
-                    ) { Text(if (justFed) "♥" else "🥕", fontSize = 19.sp) }
+                    )
                 }
                 characterBubbleKeys.forEach { action ->
                     AttachmentPanel(id = "character-$action") {
                         val reacting = reactingCharacter == action
-                        Button(
+                        IconBubble(
+                            icon = if (reacting) "♥" else objectTargets[action]?.icon ?: "✨",
+                            width = if (reacting) 40.dp else 34.dp,
+                            background = Color(0x86FFFDF6),
+                            fontSize = 15.sp,
                             onClick = {
                                 android.util.Log.i(TAG, "Bubble tap $action")
                                 reactingCharacter = action
                                 bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
                                 status = "${objectTargets[action]?.title ?: "A friend"} says hello!"
                             },
-                            modifier = Modifier.size(if (reacting) 40.dp else 34.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0x86FFFDF6), contentColor = Cocoa),
-                        ) { Text(if (reacting) "♥" else objectTargets[action]?.icon ?: "✨", fontSize = 15.sp) }
+                        )
                     }
                 }
                 AttachmentPanel(id = "gift-hint") {
-                    Button(
+                    IconBubble(
+                        icon = "🎁",
+                        width = 38.dp,
+                        background = Color(0x8EFFF4CE),
+                        fontSize = 17.sp,
                         onClick = {
                             (0..2).firstOrNull { it !in openedReceiverGifts }?.let { slot ->
                                 openedReceiverGifts += slot
@@ -1450,9 +1471,7 @@ private fun WorldVolume(
                                 status = "A special Christmas gift is revealed!"
                             }
                         },
-                        modifier = Modifier.size(38.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x8EFFF4CE), contentColor = Cocoa),
-                    ) { Text("🎁", fontSize = 17.sp) }
+                    )
                 }
                 AttachmentPanel(id = "create") {
                     Action("Create a world") {
@@ -1462,24 +1481,31 @@ private fun WorldVolume(
                         openedReceiverGifts.clear()
                         giftsWrapped = false
                         sharedCardUrl = null
+                        previewingCard = false
                         editor = EditorState()
                         status = "Choose a theme for your new card."
                     }
                 }
                 AttachmentPanel(id = "spin-control") {
-                    Button(
+                    IconBubble(
+                        icon = if (autoSpin) "⏸" else "↻",
+                        width = 42.dp,
+                        background = Color(0x78FFFAF0),
+                        fontSize = 18.sp,
                         onClick = {
                             autoSpin = !autoSpin
                             status = if (autoSpin) "Island rotation resumed." else "Island rotation stopped for a closer look."
                         },
-                        modifier = Modifier.size(42.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x78FFFAF0), contentColor = Cocoa),
-                    ) { Text(if (autoSpin) "⏸" else "↻", fontSize = 18.sp) }
+                    )
                 }
                 AttachmentPanel(id = "fishing") {
                     // The elf gets one small thought bubble.  The separate compact pill below is
                     // the only place that shows Cast/Reel status, which keeps both elements centered.
-                    Button(
+                    IconBubble(
+                        icon = if (fishingStep == 4) "🐟" else "🎣",
+                        width = 44.dp,
+                        background = Color(0x78FFFAF0),
+                        fontSize = 18.sp,
                         onClick = {
                             android.util.Log.i(TAG, "Bubble tap fish step=$fishingStep")
                             activeObjectTarget = "fish"
@@ -1493,9 +1519,7 @@ private fun WorldVolume(
                                 status = "Line cast—wait for a bite."
                             }
                         },
-                        modifier = Modifier.size(44.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x78FFFAF0), contentColor = Cocoa),
-                    ) { Text(if (fishingStep == 4) "🐟" else "🎣", fontSize = 18.sp) }
+                    )
                 }
                 AttachmentPanel(id = "fishing-bucket") {
                     Text("🪣", fontSize = 25.sp)
@@ -1511,16 +1535,20 @@ private fun WorldVolume(
                         4 -> "🐟 Again"
                         else -> "↻ Try again"
                     }
-                    Button(
+                    IconBubble(
+                        icon = label,
+                        width = 92.dp,
+                        height = 28.dp,
+                        background = Color(0x72FFFFFF),
+                        fontSize = 9.sp,
+                        bold = true,
                         onClick = {
                             when (fishingStep) {
                                 0, 1, 4, 5 -> { fishingStep = 2; fishingUntil = SystemClock.uptimeMillis() + 2_000L; status = "Line cast—wait for a bite." }
                                 3 -> reelInFish()
                             }
                         },
-                        modifier = Modifier.width(92.dp).height(28.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0x72FFFFFF), contentColor = Cocoa),
-                    ) { Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                    )
                 }
                 AttachmentPanel(id = "gift-reveal") {
                     GiftRevealSparkles(clock)
@@ -1661,10 +1689,16 @@ private fun WorldVolume(
                                         status = "Card URL copied."
                                     }
                                     Action("Preview in Fuzzy") {
-                                        greeting = greeting.unwrap()
-                                        setCreatorMode(false)
+                                        // Start from the receiver's first scene: the wrapped present,
+                                        // with the soundtrack rewound to play from the top on opening.
+                                        runCatching { soundtrack?.pause(); soundtrack?.seekTo(0) }
+                                        musicEnabled = false
+                                        previewingCard = true
+                                        showLetter = false
                                         openedReceiverGifts.clear()
-                                        status = "Receiver preview opened. Your unique URL is copied separately."
+                                        greeting = greeting.copy(opened = false)
+                                        setCreatorMode(false)
+                                        status = "Open your present to preview the card."
                                     }
                                 }
                             }
@@ -1866,6 +1900,42 @@ private fun WorldBackdrop(island: WinterWorld, clock: Float, paused: Boolean) {
 internal fun Action(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, modifier = Modifier.height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xA8FFFFFF), contentColor = Cocoa)) {
         Text(label, fontSize = 19.sp)
+    }
+}
+
+/**
+ * A round icon control whose glyph is exactly centred. A Button's content padding and the
+ * font's padding nudged emoji off-centre, so the glyph is drawn over an empty button instead
+ * (the same layering the mailbox control uses).
+ */
+@Composable
+private fun IconBubble(
+    icon: String,
+    width: Dp,
+    height: Dp = width,
+    background: Color,
+    fontSize: TextUnit,
+    bold: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(Modifier.size(width, height), contentAlignment = Alignment.Center) {
+        Button(
+            onClick = onClick,
+            modifier = Modifier.matchParentSize(),
+            colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = Cocoa),
+        ) { }
+        BasicText(
+            icon,
+            style = TextStyle(
+                color = Cocoa,
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+            ),
+        )
     }
 }
 

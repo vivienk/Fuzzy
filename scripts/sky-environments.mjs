@@ -243,10 +243,31 @@ function groundDisc(radius, colorAt) {
 const fogged = (color, fogColor, density, distance) =>
   mix(color, fogColor, 1 - Math.exp(-((density * distance / SCENERY_SCALE) ** 2)));
 
-// Opaque octahedral flakes look round from any angle without transparent materials. Each layer
-// holds two identical 22 m columns; the app lowers it by exactly one column per loop, so the
-// restart is seamless. Half the flakes fall close around the viewer so the snow reads as 3D.
-function addSnow(gltf, { color, radius, seed }) {
+// A once-subdivided icosahedron: in a flat unlit colour only the outline shows, and this one
+// reads as round where an octahedron reads as a cube.
+const FLAKE = (() => {
+  const t = (1 + Math.sqrt(5)) / 2;
+  let vertices = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
+  let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  const midpoints = new Map();
+  const midpoint = (a, b) => {
+    const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+    if (!midpoints.has(key)) { vertices.push(vertices[a].map((v, i) => (v + vertices[b][i]) / 2)); midpoints.set(key, vertices.length - 1); }
+    return midpoints.get(key);
+  };
+  faces = faces.flatMap(([a, b, c]) => {
+    const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+    return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]];
+  });
+  vertices = vertices.map(v => { const length = Math.hypot(...v); return v.map(c => c / length); });
+  return { vertices, faces };
+})();
+
+// Each layer holds two identical 22 m columns; the app lowers it by exactly one column per loop,
+// so the restart is seamless. Half the flakes fall close around the viewer so the snow reads as
+// 3D. Flakes are delicate up close and grow with distance so far ones stay visible.
+function addSnow(gltf, { color, seed }) {
   const random = seeded(seed);
   const material = gltf.material();
   const height = 22;
@@ -261,16 +282,14 @@ function addSnow(gltf, { color, radius, seed }) {
         x = Math.cos(angle) * distance; z = Math.sin(angle) * distance;
       }
       const y = random() * height;
-      const r = radius[0] + random() * radius[1];
+      const r = (.009 + random() * .009) * (1 + Math.hypot(x, z) / 5);
       for (const lift of [0, height]) {
         const base = positions.length / 3;
-        for (const [dx, dy, dz] of [[r, 0, 0], [-r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]]) {
-          positions.push(x + dx, y + lift + dy, z + dz);
+        for (const [dx, dy, dz] of FLAKE.vertices) {
+          positions.push(x + dx * r, y + lift + dy * r, z + dz * r);
           colors.push(...color, 1);
         }
-        for (const [a, b, c] of [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]) {
-          indices.push(base + a, base + b, base + c);
-        }
+        for (const [a, b, c] of FLAKE.faces) indices.push(base + a, base + b, base + c);
       }
     }
     const name = `Snow ${layer}`;
@@ -346,7 +365,7 @@ export function wizardSkyEnvironment() {
     });
   }
   gltf.node({ name: "Mountain ring", mesh: gltf.mesh({ positions, colors, material: gltf.material() }) });
-  const snowLayers = addSnow(gltf, { color: hex("#e8edf2"), radius: [.03, .035], seed: 320 });
+  const snowLayers = addSnow(gltf, { color: hex("#e8edf2"), seed: 320 });
   return {
     glb: gltf.build(),
     motion: { dome: { node: "Overcast sky", spinSeconds: 900 }, snow: snowLayers, shootingStars: [] },
@@ -420,7 +439,7 @@ export function northPoleSkyEnvironment() {
     gltf.node({ name, mesh: gltf.mesh({ positions, colors, indices, material: streakMaterial }), scale: [0, 0, 0] });
     return { node: name, start, end, delay: 1 + random() * (period - 3), flight: .9, period };
   });
-  const snowLayers = addSnow(gltf, { color: hex("#ffffff"), radius: [.035, .04], seed: 280 });
+  const snowLayers = addSnow(gltf, { color: hex("#ffffff"), seed: 280 });
   return {
     glb: gltf.build(),
     motion: { dome: { node: "Aurora sky", spinSeconds: 600 }, snow: snowLayers, shootingStars },
@@ -503,7 +522,7 @@ export function candyLandSkyEnvironment() {
   gltf.node({ name: "Candy Land sky", mesh: gltf.mesh({ ...candyDomeGeometry(radius), material: gltf.material() }) });
   const ground = groundDisc(radius, r => mix(hex("#fff1f6"), [1.0, .76, .87], smoothstep(4, radius, r)));
   gltf.node({ name: "Sugar snow ground", mesh: gltf.mesh({ ...ground, material: gltf.material() }) });
-  const snowLayers = addSnow(gltf, { color: hex("#fffafc"), radius: [.03, .035], seed: 77 });
+  const snowLayers = addSnow(gltf, { color: hex("#fffafc"), seed: 77 });
   return {
     glb: gltf.build(),
     motion: { dome: { node: "Candy Land sky", spinSeconds: 900 }, snow: snowLayers, shootingStars: [] },
