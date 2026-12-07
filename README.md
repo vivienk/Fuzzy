@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/fuzzy-logo.png" alt="Fuzzy logo: a frosted glass gift box holding a glowing Christmas tree under an aurora" width="220"></p>
+
 # Fuzzy
 
 **Send your loved ones a 3D card.**
