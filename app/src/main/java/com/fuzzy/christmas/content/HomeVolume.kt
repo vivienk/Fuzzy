@@ -1907,7 +1907,9 @@ private fun WorldVolume(
                             Text("Share your card", color = Cocoa, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(if (EMAIL_DELIVERY_ENABLED) "Wrap your gifts so they stay a surprise until opened, then email it from here or copy the link." else "Wrap your gifts so they stay a surprise until opened, then paste the link into any email or message.", color = Cocoa.copy(.72f), fontSize = 14.sp)
                             if (readySlots.size < 3) Text("Finish all three gifts before wrapping (${readySlots.size}/3 ready).", color = Cocoa.copy(.65f), fontSize = 14.sp)
-                            Action(if (sharedCardUrl != null) "Gifts wrapped ✓" else "Wrap gift", enabled = readySlots.size == 3 && !saving && sharedCardUrl == null) {
+                            // Santa signs only the welcome card; a card someone makes always carries their name.
+                            if (editor.from.isBlank() && sharedCardUrl == null) Text("Add your name in From at the top so they know who it's from.", color = Cranberry.copy(.82f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Action(if (sharedCardUrl != null) "Gifts wrapped ✓" else "Wrap gift", enabled = readySlots.size == 3 && editor.from.isNotBlank() && !saving && sharedCardUrl == null) {
                                 giftsWrapped = true
                                 status = "Wrapping your gifts…"
                                 val cardEditor = editor.withNote(draft) ?: editor
