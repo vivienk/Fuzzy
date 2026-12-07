@@ -93,35 +93,40 @@ private val objectTargets = mapOf(
  * own icon pop up over its head, and a chime plays. [height] is roughly the character's head
  * height above its feet, in the character's own (unscaled) units.
  */
-private data class Reactor(val node: String, val key: String, val title: String, val icon: String, val height: Float)
+private data class Reactor(val node: String, val key: String, val title: String, val icon: String, val height: Float, val lines: List<String>)
+// The walking elves, wizards and Candy Land cookies keep the lines they had in the web card;
+// each tap says the next line in turn. Everyone else has short lines in the same spirit.
 private val reactors = mapOf(
     WinterWorld.Village to listOf(
-        Reactor("Walking elf 1", "elf-1", "A busy elf", "🎁", 1.7f),
-        Reactor("Walking elf 2", "elf-2", "A busy elf", "⭐", 1.7f),
-        Reactor("Walking elf 3", "elf-3", "A busy elf", "🎄", 1.7f),
-        Reactor("Walking elf 4", "elf-4", "A busy elf", "🎁", 1.7f),
-        Reactor("Gift maker 1", "gift-maker-1", "A gift-wrapping elf", "🎀", 1.7f),
-        Reactor("Gift maker 2", "gift-maker-2", "A gift-wrapping elf", "🎀", 1.7f),
-        Reactor("Ice fishing elf", "fishing-elf", "The ice-fishing elf", "🐟", 1.5f),
+        Reactor("Walking elf 1", "elf-1", "A busy elf", "🎁", 1.7f, listOf("👋 🎄", "🎁 ✨")),
+        Reactor("Walking elf 2", "elf-2", "A busy elf", "⭐", 1.7f, listOf("☃️ ❄️", "🧣 💙")),
+        Reactor("Walking elf 3", "elf-3", "A busy elf", "🎄", 1.7f, listOf("🍪 🥛", "🎅 ❤️")),
+        Reactor("Walking elf 4", "elf-4", "A busy elf", "🎁", 1.7f, listOf("🚂 🔔", "🦌 ✨")),
+        Reactor("Gift maker 1", "gift-maker-1", "A gift-wrapping elf", "🎀", 1.7f, listOf("🎀 Wrapped with love!", "✂️ Snip, fold, tie!")),
+        Reactor("Gift maker 2", "gift-maker-2", "A gift-wrapping elf", "🎀", 1.7f, listOf("🎁 One more bow!", "✨ Nearly ready!")),
+        Reactor("Ice fishing elf", "fishing-elf", "The ice-fishing elf", "🐟", 1.5f, listOf("🎣 Shh, they're biting!", "🐟 Want a turn?")),
     ),
     WinterWorld.Academy to listOf(
-        Reactor("Letter delivery owl", "owl", "The winter post owl", "✉", .9f),
-        Reactor("Snowy post owl", "snowy-owl", "A snowy owl", "🦉", .9f),
-        Reactor("Sapphire academy mage", "mage", "The academy mage", "✨", 1.3f),
-        Reactor("Bookbinder apprentice", "apprentice", "The bookbinder's apprentice", "📖", 1.3f),
-        Reactor("Owl post broom rider", "broom-rider", "The broom rider", "🧹", 1.2f),
-        Reactor("Polar bear", "polar-bear", "The polar bear", "❄", 1.2f),
+        Reactor("Letter delivery owl", "owl", "The winter post owl", "✉", .9f, listOf("✉ Post for you!", "🦉 Hoo-hoo!")),
+        Reactor("Snowy post owl", "snowy-owl", "A snowy owl", "🦉", .9f, listOf("🦉 Hoo-hoo!", "❄️ Lovely snow tonight!")),
+        Reactor("Sapphire academy mage", "mage", "The academy mage", "✨", 1.3f, listOf("✨ Starlight!", "🌟 Make a wish!")),
+        Reactor("Bookbinder apprentice", "apprentice", "The bookbinder's apprentice", "📖", 1.3f, listOf("📖 A page of magic!", "🪄 Mischief managed!")),
+        Reactor("Owl post broom rider", "broom-rider", "The broom rider", "🧹", 1.2f, listOf("🧹 Catch the breeze!", "🌙 See you by moonrise!")),
+        Reactor("Polar bear", "polar-bear", "The polar bear", "❄", 1.2f, listOf("❄️ Brrr-illiant!", "🐻‍❄️ Big snowy hug!")),
     ),
     WinterWorld.Candy to listOf(
-        Reactor("Gingerbread postman", "postman", "The gingerbread postman", "✉", 1.9f),
-        Reactor("Candy cane greeter", "greeter", "The candy cane greeter", "🍭", 1.6f),
-        Reactor("Santa cookie", "santa-cookie", "The Santa cookie", "🎅", 1.6f),
-        Reactor("Wrapped gift courier", "courier", "The gift courier", "🎁", 1.6f),
-        Reactor("Raspberry gummy bear", "gummy-raspberry", "A raspberry gummy bear", "🍬", 1.6f),
-        Reactor("Lime gummy bear", "gummy-lime", "A lime gummy bear", "🍬", 1.6f),
-        Reactor("Tangerine gummy bear", "gummy-tangerine", "A tangerine gummy bear", "🍬", 1.6f),
+        Reactor("Gingerbread postman", "postman", "The gingerbread postman", "✉", 1.9f, listOf("✉ A letter for you!", "📮 Fresh from the oven!")),
+        Reactor("Candy cane greeter", "greeter", "The candy cane greeter", "🍭", 1.6f, listOf("🍭 One peppermint spin!")),
+        Reactor("Santa cookie", "santa-cookie", "The Santa cookie", "🎅", 1.6f, listOf("🎅 A tip of my hat to you!")),
+        Reactor("Wrapped gift courier", "courier", "The gift courier", "🎁", 1.6f, listOf("🎁 Special delivery!")),
+        Reactor("Raspberry gummy bear", "gummy-raspberry", "A raspberry gummy bear", "🍬", 1.6f, listOf("🍬 So sweet of you!", "💗 Bear hug!")),
+        Reactor("Lime gummy bear", "gummy-lime", "A lime gummy bear", "🍬", 1.6f, listOf("🍬 Zesty hello!", "💚 Bear hug!")),
+        Reactor("Tangerine gummy bear", "gummy-tangerine", "A tangerine gummy bear", "🍬", 1.6f, listOf("🍬 Hi, sugar!", "🧡 Bear hug!")),
     ),
 )
+// Owl wings flap from code: the wing tracks in the Wizard world's clip did not move on PICO.
+// [centre] and [swing] are degrees about the wing's z axis; [sign] mirrors the two sides.
+private class OwlWing(val entity: Entity, val sign: Float, val centre: Float, val swing: Float, val flapsPerSecond: Float)
 private const val REACTION_MILLIS = 1_100L
 // A hand pinch takes a moment; two seconds to reel in was too tight on the headset.
 private const val REEL_WINDOW_MILLIS = 3_500L
@@ -321,6 +326,7 @@ private class WorldScene(
     val caughtFish: Entity?,
     val interactions: Map<Entity, String>,
     val characters: Map<String, PlacedReactor>,
+    val wings: List<OwlWing>,
     @Suppress("unused") val retainedEntities: List<Entity>,
 ) {
     var playback: AnimationPlaybackController? = null
@@ -564,6 +570,21 @@ private suspend fun loadWorldScene(context: Context, island: WinterWorld): World
             spec.key to PlacedReactor(spec, entity, entity.transform()?.scaleVector ?: Vector3(1f))
         }.toMap()
         android.util.Log.i(TAG, "${island.name} reactors: ${characters.keys.joinToString()}")
+        // Ranges are read from the authored flap: the post owl's wings sweep 45–113°, the snowy
+        // owl's 43–97°, with the left wing of each model turning the opposite way to the other.
+        val wings = buildList {
+            fun owl(name: String, leftSign: Float, centre: Float, swing: Float, flaps: Float) {
+                scene.findEntity(name)?.getChildren()?.filter { it.getName() == "Wing" }?.forEach { wing ->
+                    val left = (wing.transform()?.position?.x ?: 0f) < 0f
+                    add(OwlWing(wing, if (left) leftSign else -leftSign, centre, swing, flaps))
+                }
+            }
+            if (island == WinterWorld.Academy) {
+                owl("Letter delivery owl", 1f, 79f, 34f, 1.6f)
+                owl("Snowy post owl", -1f, 70f, 27f, 2f)
+            }
+        }
+        if (island == WinterWorld.Academy) android.util.Log.i(TAG, "Owl wings: ${wings.size}")
         val lanterns = listOf(
             "Lantern glass",
             "Lantern glass.001",
@@ -610,6 +631,7 @@ private suspend fun loadWorldScene(context: Context, island: WinterWorld): World
             caughtFish = caughtFish,
             interactions = interactions + (present to "unwrap"),
             characters = characters,
+            wings = wings,
             retainedEntities = retainedEntities,
         )
     } catch (failure: Throwable) {
@@ -680,6 +702,8 @@ private fun WorldVolume(
     var mooseFedUntil by remember(island) { mutableLongStateOf(0L) }
     var reactingCharacter by remember(island) { mutableStateOf<String?>(null) }
     var reactionStarted by remember(island) { mutableLongStateOf(0L) }
+    var reactionLine by remember(island) { mutableStateOf("") }
+    val reactionVisits = remember(island) { mutableMapOf<String, Int>() }
     // Creator gifts are shown while being made, then wrapped so the receiver unboxes them.
     var giftsWrapped by remember(island) { mutableStateOf(false) }
     var skyStageOpen by remember { mutableStateOf(false) }
@@ -872,9 +896,10 @@ private fun WorldVolume(
             mooseThoughtIndex = null
         }
     }
-    LaunchedEffect(reactingCharacter) {
+    // Keyed on the start time, so tapping again (the next line) keeps the bubble up a full turn.
+    LaunchedEffect(reactionStarted) {
         if (reactingCharacter != null) {
-            delay(2_200L)
+            delay(2_800L)
             reactingCharacter = null
         }
     }
@@ -940,8 +965,11 @@ private fun WorldVolume(
         }
     }
     fun react(key: String) {
-        val spec = currentScene?.characters?.get(key)?.spec ?: objectTargets[key]?.let { Reactor("", key, it.title, it.icon, 1.5f) }
-        android.util.Log.i(TAG, "Reaction $key")
+        val spec = currentScene?.characters?.get(key)?.spec ?: objectTargets[key]?.let { Reactor("", key, it.title, it.icon, 1.5f, listOf("${it.icon} Hello!")) }
+        val visits = reactionVisits[key] ?: 0
+        reactionVisits[key] = visits + 1
+        reactionLine = spec?.lines?.takeIf { it.isNotEmpty() }?.let { it[visits % it.size] } ?: "♥"
+        android.util.Log.i(TAG, "Reaction $key says $reactionLine")
         reactingCharacter = key
         reactionStarted = SystemClock.uptimeMillis()
         bell?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 110)
@@ -1277,7 +1305,9 @@ private fun WorldVolume(
                 WinterWorld.Candy -> setOf("postman", "greeter", "santa-cookie", "courier")
             }
             characterBubbleKeys.forEach { action ->
-                attachmentEntities["character-$action"]?.enabled = opened && !creatorMode && currentScene != null && action in activeCharacterActions
+                // While a character is speaking, its speech bubble takes the place of its icon.
+                attachmentEntities["character-$action"]?.enabled = opened && !creatorMode && currentScene != null &&
+                    action in activeCharacterActions && reactingCharacter != action
             }
             attachmentEntities["gift-hint"]?.enabled = opened && !creatorMode && giftHintVisible && currentScene != null
             // Creation is available directly below the record player once the receiver world is
@@ -1445,6 +1475,13 @@ private fun WorldVolume(
             // its scale, which no world animation touches, so walking characters keep walking)
             // and a heart bubble rides above its head, following it as it moves.
             val reactionProgress = (SystemClock.uptimeMillis() - reactionStarted).toFloat() / REACTION_MILLIS
+            if (!paused) {
+                val seconds = SystemClock.uptimeMillis() / 1000f
+                activeScene?.wings?.forEach { wing ->
+                    val angle = wing.centre + wing.swing * sin(seconds * wing.flapsPerSecond * 2f * PI.toFloat())
+                    wing.entity.transform()?.setEulerAngles(EulerAngles(0f, 0f, wing.sign * angle))
+                }
+            }
             activeScene?.characters?.values?.forEach { placed ->
                 val wave = if (placed.spec.key == reactingCharacter && reactionProgress < 1f) {
                     sin(reactionProgress * 4f * PI.toFloat()) * (1f - reactionProgress)
@@ -1454,9 +1491,7 @@ private fun WorldVolume(
             }
             attachmentEntities["reaction"]?.let { bubble ->
                 val placed = reactingCharacter?.let { activeScene?.characters?.get(it) }
-                // Characters with their own always-on icon bubble show the heart there instead.
-                val ownBubble = !creatorMode && placed?.spec?.key in characterBubbleKeys
-                bubble.enabled = opened && placed != null && !ownBubble && reactionProgress < 2f
+                bubble.enabled = opened && placed != null
                 val position = placed?.entity?.transform()?.position ?: return@let
                 val radians = worldYaw * PI.toFloat() / 180f
                 val scale = island.scale * reveal * gestureScale
@@ -1645,15 +1680,16 @@ private fun WorldVolume(
                     }
                 }
                 AttachmentPanel(id = "reaction") {
-                    val spec = reactingCharacter?.let { currentScene?.characters?.get(it)?.spec }
-                    IconBubble(
-                        icon = "♥ ${spec?.icon ?: "✨"}",
-                        width = 64.dp,
-                        height = 36.dp,
-                        background = Color(0xC8FFF1F4),
-                        fontSize = 16.sp,
-                        onClick = { spec?.let { react(it.key) } },
-                    )
+                    // A speech bubble, styled like the web card's: cream, rounded, one line.
+                    Box(
+                        Modifier.clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xF5FFF9ED))
+                            .border(1.dp, Color.White, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(reactionLine, color = Cocoa, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
                 AttachmentPanel(id = "gift-hint") {
                     IconBubble(
