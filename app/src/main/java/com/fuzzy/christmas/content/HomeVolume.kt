@@ -1297,8 +1297,8 @@ private fun WorldVolume(
             // Always available in the North Pole: tapping another character used to hide it for good.
             attachmentEntities["fishing"]?.enabled = opened && island == WinterWorld.Village
             // The bucket arrives with the first catch, rather than reading as a HUD element at entry.
-            attachmentEntities["fishing-bucket"]?.enabled = island == WinterWorld.Village && fishCaught > 0
-            attachmentEntities["fish-count"]?.enabled = island == WinterWorld.Village && fishCaught > 0
+            attachmentEntities["fishing-bucket"]?.enabled = opened && island == WinterWorld.Village && fishCaught > 0
+            attachmentEntities["fish-count"]?.enabled = opened && island == WinterWorld.Village && fishCaught > 0
             // The status pill shows the game's state once a line has been cast.
             attachmentEntities["fishing-status"]?.enabled = opened && island == WinterWorld.Village && fishingStep in 2..5
             attachmentEntities["gift-reveal"]?.enabled = SystemClock.uptimeMillis() < giftRevealUntil
@@ -1335,7 +1335,10 @@ private fun WorldVolume(
                     // Give each world the gentle living turn of the card reference. It eases in
                     // over the first few seconds so it never fights a user's manual drag.
                     setPosition(island.position)
-                    setScaleVector(Vector3(maxOf(.01f, reveal * island.scale * gestureScale)))
+                    // The floor must stay far below the island's own scale (~0.05). At 0.01 the
+                    // wrapped-gift scene showed a fifth-size island behind the box whenever PICO
+                    // did not honour the disabled flag on the animated world.
+                    setScaleVector(Vector3(maxOf(.0001f, reveal * island.scale * gestureScale)))
                     setEulerAngles(EulerAngles(0f, worldYaw, 0f))
                 }
                 activeWorld.setMotionRunning(opened && !paused)
@@ -1390,7 +1393,7 @@ private fun WorldVolume(
                     fisher.setEulerAngles(EulerAngles(pull, 0f, 0f))
                 }
                 activeWorld.caughtFish?.let { fish ->
-                    fish.enabled = fishingStep == 4
+                    fish.enabled = opened && fishingStep == 4
                     if (fishingStep == 4) {
                         val now = SystemClock.uptimeMillis()
                         val lift = (1f - ((fishingUntil - now).coerceIn(0L, 2_400L) / 2_400f))
@@ -1876,6 +1879,15 @@ private fun WorldVolume(
                                         previewingCard = true
                                         showLetter = false
                                         openedReceiverGifts.clear()
+                                        // A preview starts as fresh as a receiver's first visit:
+                                        // no catch in the bucket, no fish on the line, no reactions.
+                                        fishCaught = 0
+                                        fishingStep = 0
+                                        fishingUntil = 0L
+                                        activeObjectTarget = null
+                                        reactingCharacter = null
+                                        mooseThoughtIndex = null
+                                        giftRevealUntil = 0L
                                         greeting = greeting.copy(opened = false)
                                         setCreatorMode(false)
                                         status = "Open your present to preview the card."
