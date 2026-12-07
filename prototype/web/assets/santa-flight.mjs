@@ -96,10 +96,13 @@ export async function animateVillage(url) {
     for(const z of [-.115,.115]){
       for(const s of [-1,1]){
         const upper=[],lower=[];
-        const hip=node('Reindeer hip',children,{translation:[x+s*.27,.16,z],children:upper});
+        // PICO resolves animation targets by node name during import. Unique names are required
+        // here: duplicate "Reindeer hip" / "Reindeer knee" names animated only one leg.
+        const legName=`Reindeer ${deer + 1} ${z > 0 ? "right" : "left"} ${s > 0 ? "front" : "back"}`;
+        const hip=node(`${legName} hip`,children,{translation:[x+s*.27,.16,z],children:upper});
         const kneeOffset=[s*.095,-.235,0],hoofOffset=[-s*.065,-.215,0];
         rod('Upper leg','oak',[0,0,0],kneeOffset,.052,upper);
-        const knee=node('Reindeer knee',upper,{translation:kneeOffset,children:lower});
+        const knee=node(`${legName} knee`,upper,{translation:kneeOffset,children:lower});
         rod('Lower leg','oak',[0,0,0],hoofOffset,.041,lower);
         part('Hoof','hoof',...hoofOffset,.069,.045,.052,0,lower);
         legs.push({hip,knee,front:s===1,phase:deer*1.18+(z>0?.54:0)+(s<0?Math.PI:0)});

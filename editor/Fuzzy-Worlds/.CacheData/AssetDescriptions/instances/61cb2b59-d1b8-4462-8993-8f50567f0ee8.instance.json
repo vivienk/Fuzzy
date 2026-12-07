@@ -1,0 +1,185 @@
+{
+    "assetRef": {
+        "assetId": "ca2e7d7e-2d5e-4ffb-990d-3618bb157a17",
+        "hash": "bd122846edf48d6835a3de729f93484a1591dc35099f31ad23fdee27ee319f31",
+        "kind": "model",
+        "metadataPath": ".CacheData/AssetDescriptions/assets/ca2e7d7e-2d5e-4ffb-990d-3618bb157a17.asset.json",
+        "path": "Sources/AI-Asset/floating_island.usdz"
+    },
+    "details": {
+        "generation": {
+        },
+        "orchestration": {
+        },
+        "schemaVersion": "spatial.asset_instance_details/v1"
+    },
+    "entity": {
+        "path": "Root/SnowdriftIsland",
+        "uid": "18307650286518330"
+    },
+    "entitySnapshot": {
+        "entityType": "Xform",
+        "name": "SnowdriftIsland",
+        "parentPath": "Root",
+        "path": "Root/SnowdriftIsland",
+        "transform": {
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "rotationEuler": [
+                0,
+                0,
+                0
+            ],
+            "rotationQuaternion": [
+                0,
+                0,
+                0,
+                1
+            ],
+            "scale": [
+                1,
+                1,
+                1
+            ]
+        }
+    },
+    "identity": {
+        "createdAt": "2026-12-06T21:10:46.687Z",
+        "displayName": "SnowdriftIsland",
+        "instanceId": "61cb2b59-d1b8-4462-8993-8f50567f0ee8"
+    },
+    "metadata": {
+    },
+    "ownedEntities": [
+        {
+            "path": "Root/SnowdriftIsland",
+            "snapshot": {
+                "entityType": "Xform",
+                "name": "SnowdriftIsland",
+                "parentPath": "Root",
+                "path": "Root/SnowdriftIsland",
+                "transform": {
+                    "position": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "rotationEuler": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "rotationQuaternion": [
+                        0,
+                        0,
+                        0,
+                        1
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                }
+            },
+            "uid": "18307650286518330"
+        }
+    ],
+    "placement": {
+    },
+    "reconstruction": {
+        "missingFields": [
+        ],
+        "status": "exact"
+    },
+    "scene": {
+        "guid": "ced97919-8f55-4b06-b461-a021af5b3437",
+        "path": "Sources/Scenes/North Pole Village.usda"
+    },
+    "schemaVersion": "spatial.asset_instance_description/v1",
+    "scope": "instance",
+    "transformCorrection": {
+        "afterTransform": {
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "rotationEuler": [
+                0,
+                0,
+                0
+            ],
+            "rotationQuaternion": [
+                0,
+                0,
+                0,
+                1
+            ],
+            "scale": [
+                1,
+                1,
+                1
+            ]
+        },
+        "applied": false,
+        "beforeTransform": {
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "rotationEuler": [
+                0,
+                0,
+                0
+            ],
+            "rotationQuaternion": [
+                0,
+                0,
+                0,
+                1
+            ],
+            "scale": [
+                1,
+                1,
+                1
+            ]
+        },
+        "deltaEulerDegrees": [
+            0,
+            0,
+            0
+        ],
+        "filePath": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/Sources/AI-Asset/floating_island.usdz",
+        "observations": {
+            "assetIsZUp": false,
+            "finalHasXMinus90": false,
+            "importedHasXMinus90": false,
+            "rootHasXMinus90Hint": false
+        },
+        "operation": "none",
+        "operations": [
+        ],
+        "reason": "imported_model_axis_alignment",
+        "rule": "align_local_plus_z_to_world_plus_z",
+        "usdOrientation": {
+            "defaultPrimName": "SnowdriftIsland",
+            "defaultPrimPath": "/SnowdriftIsland",
+            "error": "",
+            "filePath": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/Sources/AI-Asset/floating_island.usdz",
+            "opened": true,
+            "rootHasXMinus90Hint": false,
+            "rootLocalRotationEulerDegrees": [
+                0,
+                0,
+                0
+            ],
+            "rootResetsXformStack": false,
+            "upAxis": "Y"
+        }
+    }
+}

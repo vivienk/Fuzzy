@@ -1,0 +1,11 @@
+serializedVersion: 2
+sceneOperation:
+  - sceneGuid: ced97919-8f55-4b06-b461-a021af5b3437
+    scenePath: Sources/Scenes/North Pole Village.usda
+    elements:
+      Root:
+        elementId: Root
+        isExpanded: true
+        isLocked: false
+        isFakeLocked: false
+        other: ""

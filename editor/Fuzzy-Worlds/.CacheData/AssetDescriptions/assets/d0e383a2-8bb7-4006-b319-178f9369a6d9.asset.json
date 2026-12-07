@@ -1,0 +1,44 @@
+{
+    "asset": {
+        "fileName": "gramophone_body.usdz",
+        "format": "usdz",
+        "hash": "9367f6895f7de94b8f5fc93f498cc67f84d919281d6b21872259ff59c9231fe0",
+        "path": "Sources/AI-Asset/gramophone_body.usdz",
+        "sizeBytes": 92959
+    },
+    "description": {
+    },
+    "details": {
+        "defaultPrimName": "VintageGramophone",
+        "defaultPrimPath": "/VintageGramophone",
+        "faceCount": 2180,
+        "meshCount": 11,
+        "metersPerUnit": 1,
+        "pointCount": 1130,
+        "schemaVersion": "spatial.asset_details.model/v1",
+        "stageOpened": true,
+        "upAxis": "Y"
+    },
+    "extraction": {
+        "extractor": "AssetDescriptionBuilder",
+        "status": "ok",
+        "warnings": [
+        ]
+    },
+    "identity": {
+        "assetId": "d0e383a2-8bb7-4006-b319-178f9369a6d9",
+        "createdAt": "2026-12-06T21:10:42.595Z",
+        "displayName": "gramophone_body",
+        "kind": "model",
+        "taskId": "asset_import:5d24c587-c3ad-4caa-8b01-eef2dfb2f825:519bc76c-d7c6-4ca6-9111-4bf51a9937a3"
+    },
+    "metadata": {
+    },
+    "provenance": {
+        "location": "",
+        "provider": "local",
+        "type": "local"
+    },
+    "schemaVersion": "spatial.asset_description/v1",
+    "scope": "asset"
+}

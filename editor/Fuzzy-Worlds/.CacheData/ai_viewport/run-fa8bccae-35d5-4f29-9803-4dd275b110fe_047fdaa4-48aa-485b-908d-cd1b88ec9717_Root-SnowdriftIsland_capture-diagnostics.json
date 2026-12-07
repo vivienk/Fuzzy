@@ -1,0 +1,514 @@
+{
+  "schemaVersion": "spatial-editor-v9-capture/v1",
+  "runId": "run-fa8bccae-35d5-4f29-9803-4dd275b110fe",
+  "invocationId": "047fdaa4-48aa-485b-908d-cd1b88ec9717",
+  "entityPath": "/Root/SnowdriftIsland",
+  "captureMode": "offscreen",
+  "bounds": {
+    "min": [
+      -6.128918647766113,
+      -2.3299999237060547,
+      -4.684246063232422
+    ],
+    "max": [
+      6.008411407470703,
+      0.09499025344848633,
+      4.809185028076172
+    ],
+    "center": [
+      -0.06025362014770508,
+      -1.1175048351287842,
+      0.062469482421875
+    ],
+    "radius": 7.799368437804366
+  },
+  "views": [
+    {
+      "label": "positive_x",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/snowdriftisland_27c911b2_+x.png",
+      "distance": 15.598736875608733,
+      "camera_position": [
+        15.538483255461028,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_target": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 15.598737716674805,
+        "forward": [
+          -1,
+          0,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          15.538483619689941,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          90.00000762939453,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          15.538483255461028,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 15.598736875608733
+      },
+      "viewed": true
+    },
+    {
+      "label": "negative_x",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/snowdriftisland_27c911b2_-x.png",
+      "distance": 15.598736875608733,
+      "camera_position": [
+        -15.658990495756438,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_target": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 15.598737716674805,
+        "forward": [
+          1,
+          0,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -15.658990859985352,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          -90.00000762939453,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -15.658990495756438,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 15.598736875608733
+      },
+      "viewed": true
+    },
+    {
+      "label": "positive_y",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/snowdriftisland_27c911b2_+y.png",
+      "distance": 15.598736875608733,
+      "camera_position": [
+        -0.06025362014770508,
+        14.481232040479949,
+        0.062469482421875
+      ],
+      "camera_target": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_up": [
+        0,
+        0,
+        -1
+      ],
+      "camera": {
+        "distance": 15.598736763000488,
+        "forward": [
+          0,
+          -1,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.06025362014770508,
+          14.481231689453125,
+          0.062469482421875
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          -89.98021697998047,
+          0,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "up": [
+          0,
+          -1.1920927533992653e-07,
+          -1
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.06025362014770508,
+          14.481232040479949,
+          0.062469482421875
+        ],
+        "camera_target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_up": [
+          0,
+          0,
+          -1
+        ],
+        "camera_distance": 15.598736875608733
+      },
+      "viewed": true
+    },
+    {
+      "label": "negative_y",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/snowdriftisland_27c911b2_-y.png",
+      "distance": 15.598736875608733,
+      "camera_position": [
+        -0.06025362014770508,
+        -16.716241710737517,
+        0.062469482421875
+      ],
+      "camera_target": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_up": [
+        0,
+        0,
+        1
+      ],
+      "camera": {
+        "distance": 15.598736763000488,
+        "forward": [
+          0,
+          1,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.06025362014770508,
+          -16.71624183654785,
+          0.062469482421875
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          89.98021697998047,
+          0,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "up": [
+          0,
+          -1.1920927533992653e-07,
+          1
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.06025362014770508,
+          -16.716241710737517,
+          0.062469482421875
+        ],
+        "camera_target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_up": [
+          0,
+          0,
+          1
+        ],
+        "camera_distance": 15.598736875608733
+      },
+      "viewed": true
+    },
+    {
+      "label": "positive_z",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/snowdriftisland_27c911b2_+z.png",
+      "distance": 15.598736875608733,
+      "camera_position": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        15.661206358030608
+      ],
+      "camera_target": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 15.598736763000488,
+        "forward": [
+          0,
+          0,
+          -1
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          15.661206245422363
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          0,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          15.661206358030608
+        ],
+        "camera_target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 15.598736875608733
+      },
+      "viewed": true
+    },
+    {
+      "label": "negative_z",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/snowdriftisland_27c911b2_-z.png",
+      "distance": 15.598736875608733,
+      "camera_position": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        -15.536267393186858
+      ],
+      "camera_target": [
+        -0.06025362014770508,
+        -1.1175048351287842,
+        0.062469482421875
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 15.598736763000488,
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          -15.536267280578613
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          180,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          -15.536267393186858
+        ],
+        "camera_target": [
+          -0.06025362014770508,
+          -1.1175048351287842,
+          0.062469482421875
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 15.598736875608733
+      },
+      "viewed": true
+    }
+  ],
+  "createdAt": "2026-12-06T21:11:31.422Z",
+  "visibilitySnapshot": {
+    "/Root/SnowdriftIsland": true,
+    "/Root/VintageGramophone": true,
+    "/Root/VintageGramophone/Geometry": true,
+    "/Root/VintageGramophone/Geometry/Cabinet": true,
+    "/Root/VintageGramophone/Geometry/Foot_00": true,
+    "/Root/VintageGramophone/Geometry/Foot_01": true,
+    "/Root/VintageGramophone/Geometry/Foot_10": true,
+    "/Root/VintageGramophone/Geometry/Foot_11": true,
+    "/Root/VintageGramophone/Geometry/FrontPlaque": true,
+    "/Root/VintageGramophone/Geometry/DrawerPull": true,
+    "/Root/VintageGramophone/Geometry/Platter": true,
+    "/Root/VintageGramophone/Geometry/CenterSpindle": true,
+    "/Root/VintageGramophone/Geometry/HornFoot": true,
+    "/Root/VintageGramophone/Geometry/CurvedBrassHorn": true
+  },
+  "visibilityRestoration": {
+    "visibility": {
+      "/Root/SnowdriftIsland": true,
+      "/Root/VintageGramophone": true,
+      "/Root/VintageGramophone/Geometry": true,
+      "/Root/VintageGramophone/Geometry/Cabinet": true,
+      "/Root/VintageGramophone/Geometry/Foot_00": true,
+      "/Root/VintageGramophone/Geometry/Foot_01": true,
+      "/Root/VintageGramophone/Geometry/Foot_10": true,
+      "/Root/VintageGramophone/Geometry/Foot_11": true,
+      "/Root/VintageGramophone/Geometry/FrontPlaque": true,
+      "/Root/VintageGramophone/Geometry/DrawerPull": true,
+      "/Root/VintageGramophone/Geometry/Platter": true,
+      "/Root/VintageGramophone/Geometry/CenterSpindle": true,
+      "/Root/VintageGramophone/Geometry/HornFoot": true,
+      "/Root/VintageGramophone/Geometry/CurvedBrassHorn": true
+    },
+    "restored": true
+  },
+  "visualReview": "All six images viewed. Complete subject, no clipping or visible peers."
+}

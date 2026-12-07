@@ -1,0 +1,185 @@
+{
+    "assetRef": {
+        "assetId": "d0e383a2-8bb7-4006-b319-178f9369a6d9",
+        "hash": "9367f6895f7de94b8f5fc93f498cc67f84d919281d6b21872259ff59c9231fe0",
+        "kind": "model",
+        "metadataPath": ".CacheData/AssetDescriptions/assets/d0e383a2-8bb7-4006-b319-178f9369a6d9.asset.json",
+        "path": "Sources/AI-Asset/gramophone_body.usdz"
+    },
+    "details": {
+        "generation": {
+        },
+        "orchestration": {
+        },
+        "schemaVersion": "spatial.asset_instance_details/v1"
+    },
+    "entity": {
+        "path": "Root/VintageGramophone",
+        "uid": "18307650286518428"
+    },
+    "entitySnapshot": {
+        "entityType": "Xform",
+        "name": "VintageGramophone",
+        "parentPath": "Root",
+        "path": "Root/VintageGramophone",
+        "transform": {
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "rotationEuler": [
+                0,
+                0,
+                0
+            ],
+            "rotationQuaternion": [
+                0,
+                0,
+                0,
+                1
+            ],
+            "scale": [
+                1,
+                1,
+                1
+            ]
+        }
+    },
+    "identity": {
+        "createdAt": "2026-12-06T21:10:50.453Z",
+        "displayName": "VintageGramophone",
+        "instanceId": "c2ae465b-b2b3-4ad1-8493-86a2ce4db612"
+    },
+    "metadata": {
+    },
+    "ownedEntities": [
+        {
+            "path": "Root/VintageGramophone",
+            "snapshot": {
+                "entityType": "Xform",
+                "name": "VintageGramophone",
+                "parentPath": "Root",
+                "path": "Root/VintageGramophone",
+                "transform": {
+                    "position": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "rotationEuler": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "rotationQuaternion": [
+                        0,
+                        0,
+                        0,
+                        1
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                }
+            },
+            "uid": "18307650286518428"
+        }
+    ],
+    "placement": {
+    },
+    "reconstruction": {
+        "missingFields": [
+        ],
+        "status": "exact"
+    },
+    "scene": {
+        "guid": "ced97919-8f55-4b06-b461-a021af5b3437",
+        "path": "Sources/Scenes/North Pole Village.usda"
+    },
+    "schemaVersion": "spatial.asset_instance_description/v1",
+    "scope": "instance",
+    "transformCorrection": {
+        "afterTransform": {
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "rotationEuler": [
+                0,
+                0,
+                0
+            ],
+            "rotationQuaternion": [
+                0,
+                0,
+                0,
+                1
+            ],
+            "scale": [
+                1,
+                1,
+                1
+            ]
+        },
+        "applied": false,
+        "beforeTransform": {
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "rotationEuler": [
+                0,
+                0,
+                0
+            ],
+            "rotationQuaternion": [
+                0,
+                0,
+                0,
+                1
+            ],
+            "scale": [
+                1,
+                1,
+                1
+            ]
+        },
+        "deltaEulerDegrees": [
+            0,
+            0,
+            0
+        ],
+        "filePath": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/Sources/AI-Asset/gramophone_body.usdz",
+        "observations": {
+            "assetIsZUp": false,
+            "finalHasXMinus90": false,
+            "importedHasXMinus90": false,
+            "rootHasXMinus90Hint": false
+        },
+        "operation": "none",
+        "operations": [
+        ],
+        "reason": "imported_model_axis_alignment",
+        "rule": "align_local_plus_z_to_world_plus_z",
+        "usdOrientation": {
+            "defaultPrimName": "VintageGramophone",
+            "defaultPrimPath": "/VintageGramophone",
+            "error": "",
+            "filePath": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/Sources/AI-Asset/gramophone_body.usdz",
+            "opened": true,
+            "rootHasXMinus90Hint": false,
+            "rootLocalRotationEulerDegrees": [
+                0,
+                0,
+                0
+            ],
+            "rootResetsXformStack": false,
+            "upAxis": "Y"
+        }
+    }
+}

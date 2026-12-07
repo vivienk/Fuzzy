@@ -1,0 +1,13 @@
+{
+    "entries": {
+        "61cb2b59-d1b8-4462-8993-8f50567f0ee8": {
+            "assetId": "ca2e7d7e-2d5e-4ffb-990d-3618bb157a17",
+            "metadataPath": ".CacheData/AssetDescriptions/instances/61cb2b59-d1b8-4462-8993-8f50567f0ee8.instance.json"
+        },
+        "c2ae465b-b2b3-4ad1-8493-86a2ce4db612": {
+            "assetId": "d0e383a2-8bb7-4006-b319-178f9369a6d9",
+            "metadataPath": ".CacheData/AssetDescriptions/instances/c2ae465b-b2b3-4ad1-8493-86a2ce4db612.instance.json"
+        }
+    },
+    "schemaVersion": "spatial.asset_instance_index/v1"
+}

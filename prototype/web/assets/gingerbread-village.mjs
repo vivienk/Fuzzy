@@ -283,6 +283,13 @@ export async function villageGeometry(fishingUnlocked=false) {
       solid("ice",0,0,0,[[0,.35,.27],[.016,.36,.28]],12);
       solid("deep",0,0,0,[[.018,.29,.21],[.021,.29,.21]],12);
     },holeX,.036,holeZ);
+    // A real faceted catch for the native scene. It starts hidden in the app and is lifted from
+    // this exact hole along the existing fishing line after a successful reel-in.
+    place("Caught winter fish","Low poly winter fish",()=>{
+      solid("ice",0,0,0,[[-.17,.06,.09],[-.08,.13,.13],[.08,.13,.13],[.17,.06,.09]],8);
+      tri("deep",[-.16,0,0],[-.31,.13,0],[-.31,-.13,0]);
+      ball("black",.10,.045,-.105,.028,.028,.02,6);
+    },holeX,.22,holeZ);
     villageEffects.push({kind:"fishing-elf",position:[fisherX,1.43,fisherZ]});
     villageEffects.push({kind:"fishing-float",position:[holeX,.12,holeZ]});
   }

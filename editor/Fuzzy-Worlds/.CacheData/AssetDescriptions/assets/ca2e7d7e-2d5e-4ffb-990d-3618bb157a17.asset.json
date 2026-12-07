@@ -1,0 +1,44 @@
+{
+    "asset": {
+        "fileName": "floating_island.usdz",
+        "format": "usdz",
+        "hash": "bd122846edf48d6835a3de729f93484a1591dc35099f31ad23fdee27ee319f31",
+        "path": "Sources/AI-Asset/floating_island.usdz",
+        "sizeBytes": 36548
+    },
+    "description": {
+    },
+    "details": {
+        "defaultPrimName": "SnowdriftIsland",
+        "defaultPrimPath": "/SnowdriftIsland",
+        "faceCount": 768,
+        "meshCount": 1,
+        "metersPerUnit": 1,
+        "pointCount": 386,
+        "schemaVersion": "spatial.asset_details.model/v1",
+        "stageOpened": true,
+        "upAxis": "Y"
+    },
+    "extraction": {
+        "extractor": "AssetDescriptionBuilder",
+        "status": "ok",
+        "warnings": [
+        ]
+    },
+    "identity": {
+        "assetId": "ca2e7d7e-2d5e-4ffb-990d-3618bb157a17",
+        "createdAt": "2026-12-06T21:10:37.595Z",
+        "displayName": "floating_island",
+        "kind": "model",
+        "taskId": "asset_import:5d24c587-c3ad-4caa-8b01-eef2dfb2f825:c20e6b14-e58f-45ab-90f8-c32a2a79e893"
+    },
+    "metadata": {
+    },
+    "provenance": {
+        "location": "",
+        "provider": "local",
+        "type": "local"
+    },
+    "schemaVersion": "spatial.asset_description/v1",
+    "scope": "asset"
+}

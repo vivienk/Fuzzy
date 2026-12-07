@@ -1,0 +1,494 @@
+{
+  "schemaVersion": "spatial-editor-v9-capture/v1",
+  "runId": "run-fa8bccae-35d5-4f29-9803-4dd275b110fe",
+  "invocationId": "047fdaa4-48aa-485b-908d-cd1b88ec9717",
+  "entityPath": "/Root/VintageGramophone",
+  "captureMode": "offscreen",
+  "bounds": {
+    "min": [
+      -0.37735000252723694,
+      0,
+      -0.40637099742889404
+    ],
+    "max": [
+      0.3319999873638153,
+      1.0187878608703613,
+      0.2890000343322754
+    ],
+    "center": [
+      -0.022675007581710815,
+      0.5093939304351807,
+      -0.058685481548309326
+    ],
+    "radius": 0.7114504524961376
+  },
+  "views": [
+    {
+      "label": "positive_x",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/vintagegramophone_a7eae1b2_+x.png",
+      "distance": 1.4229009049922752,
+      "camera_position": [
+        1.4002258974105644,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_target": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 1.422900915145874,
+        "forward": [
+          -1,
+          0,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          1.4002258777618408,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          90.00000762939453,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          1.4002258974105644,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 1.4229009049922752
+      },
+      "viewed": true
+    },
+    {
+      "label": "negative_x",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/vintagegramophone_a7eae1b2_-x.png",
+      "distance": 1.4229009049922752,
+      "camera_position": [
+        -1.445575912573986,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_target": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 1.422900915145874,
+        "forward": [
+          1,
+          0,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -1.4455759525299072,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          -90.00000762939453,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -1.445575912573986,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 1.4229009049922752
+      },
+      "viewed": true
+    },
+    {
+      "label": "positive_y",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/vintagegramophone_a7eae1b2_+y.png",
+      "distance": 1.4229009049922752,
+      "camera_position": [
+        -0.022675007581710815,
+        1.9322948354274558,
+        -0.058685481548309326
+      ],
+      "camera_target": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_up": [
+        0,
+        0,
+        -1
+      ],
+      "camera": {
+        "distance": 1.422900915145874,
+        "forward": [
+          0,
+          -1,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.022675007581710815,
+          1.9322948455810547,
+          -0.058685481548309326
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          -89.98021697998047,
+          0,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "up": [
+          0,
+          -1.1920927533992653e-07,
+          -1
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.022675007581710815,
+          1.9322948354274558,
+          -0.058685481548309326
+        ],
+        "camera_target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_up": [
+          0,
+          0,
+          -1
+        ],
+        "camera_distance": 1.4229009049922752
+      },
+      "viewed": true
+    },
+    {
+      "label": "negative_y",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/vintagegramophone_a7eae1b2_-y.png",
+      "distance": 1.4229009049922752,
+      "camera_position": [
+        -0.022675007581710815,
+        -0.9135069745570945,
+        -0.058685481548309326
+      ],
+      "camera_target": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_up": [
+        0,
+        0,
+        1
+      ],
+      "camera": {
+        "distance": 1.422900915145874,
+        "forward": [
+          0,
+          1,
+          1.1920927533992653e-07
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.022675007581710815,
+          -0.9135069847106934,
+          -0.058685481548309326
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          89.98021697998047,
+          0,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "up": [
+          0,
+          -1.1920927533992653e-07,
+          1
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.022675007581710815,
+          -0.9135069745570945,
+          -0.058685481548309326
+        ],
+        "camera_target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_up": [
+          0,
+          0,
+          1
+        ],
+        "camera_distance": 1.4229009049922752
+      },
+      "viewed": true
+    },
+    {
+      "label": "positive_z",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/vintagegramophone_a7eae1b2_+z.png",
+      "distance": 1.4229009049922752,
+      "camera_position": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        1.3642154234439658
+      ],
+      "camera_target": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 1.422900915145874,
+        "forward": [
+          0,
+          0,
+          -1
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          1.36421537399292
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          0,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          1.3642154234439658
+        ],
+        "camera_target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 1.4229009049922752
+      },
+      "viewed": true
+    },
+    {
+      "label": "negative_z",
+      "path": "/Users/vivienkong/Documents/Codex/2026-11-01/https-github-com-vivienk-fuzzy-https/work/Fuzzy-latest/editor/Fuzzy-Worlds/.CacheData/ai_viewport/vintagegramophone_a7eae1b2_-z.png",
+      "distance": 1.4229009049922752,
+      "camera_position": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        -1.4815863865405845
+      ],
+      "camera_target": [
+        -0.022675007581710815,
+        0.5093939304351807,
+        -0.058685481548309326
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "camera": {
+        "distance": 1.422900915145874,
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "mode": "look_at",
+        "poseValid": true,
+        "position": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -1.4815863370895386
+        ],
+        "projection": "perspective",
+        "rotationEuler": [
+          0,
+          180,
+          0
+        ],
+        "source": "offscreen",
+        "target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "imageWidth": 1024,
+      "imageHeight": 1024,
+      "reviewArguments": {
+        "capture_mode": "offscreen",
+        "camera_mode": "look_at",
+        "camera_position": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -1.4815863865405845
+        ],
+        "camera_target": [
+          -0.022675007581710815,
+          0.5093939304351807,
+          -0.058685481548309326
+        ],
+        "camera_up": [
+          0,
+          1,
+          0
+        ],
+        "camera_distance": 1.4229009049922752
+      },
+      "viewed": true
+    }
+  ],
+  "createdAt": "2026-12-06T21:11:43.826Z",
+  "visibilitySnapshot": {
+    "/Root/VintageGramophone": true,
+    "/Root/SnowdriftIsland": true,
+    "/Root/SnowdriftIsland/Geometry": true,
+    "/Root/SnowdriftIsland/Geometry/IslandWithFishingRecess": true
+  },
+  "visibilityRestoration": {
+    "visibility": {
+      "/Root/VintageGramophone": true,
+      "/Root/SnowdriftIsland": true,
+      "/Root/SnowdriftIsland/Geometry": true,
+      "/Root/SnowdriftIsland/Geometry/IslandWithFishingRecess": true
+    },
+    "restored": true
+  },
+  "visualReview": "All six images viewed. Complete subject, no clipping or visible peers."
+}

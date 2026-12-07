@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { stationWorld } from "../prototype/web/assets/world-gift-stations.mjs";
 import { villageGeometry } from "../prototype/web/assets/gingerbread-village.mjs";
 import { animateVillage } from "../prototype/web/assets/santa-flight.mjs";
+import { recordPlayerGeometry } from "./record-player.mjs";
 
 // The browser scene generator uses DOM geometry helpers while extracting a few reusable props.
 // Keep the native build dependency-free by providing the small subset needed by that generator.
@@ -167,6 +168,7 @@ for (const kind of ["academy", "candy"]) {
 }
 
 await writeFile(join(output, "world-presentation.json"), JSON.stringify(metadata, null, 2));
+await writeFile(join(output, "record-player.glb"), recordPlayerGeometry());
 await copyFile(
   fileURLToPath(new URL("../prototype/web/assets/toymakers-workshop.mp3", import.meta.url)),
   join(output, "toymakers-workshop.mp3"),

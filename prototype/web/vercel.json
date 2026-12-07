@@ -8,6 +8,10 @@
   ],
   "rewrites": [
     {
+      "source": "/card/:id",
+      "destination": "/tripo-island.html"
+    },
+    {
       "source": "/",
       "destination": "/tripo-island.html"
     }

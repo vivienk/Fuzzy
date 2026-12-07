@@ -1,0 +1,11 @@
+.git
+.gradle
+.idea
+.pico-cache
+.agents
+app/build
+build
+editor
+prototype/web/node_modules
+*.apk
+*.mp4

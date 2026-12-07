@@ -1,0 +1,15 @@
+{
+    "entries": {
+        "Sources/AI-Asset/floating_island.usdz": {
+            "assetId": "ca2e7d7e-2d5e-4ffb-990d-3618bb157a17",
+            "hash": "bd122846edf48d6835a3de729f93484a1591dc35099f31ad23fdee27ee319f31",
+            "metadataPath": ".CacheData/AssetDescriptions/assets/ca2e7d7e-2d5e-4ffb-990d-3618bb157a17.asset.json"
+        },
+        "Sources/AI-Asset/gramophone_body.usdz": {
+            "assetId": "d0e383a2-8bb7-4006-b319-178f9369a6d9",
+            "hash": "9367f6895f7de94b8f5fc93f498cc67f84d919281d6b21872259ff59c9231fe0",
+            "metadataPath": ".CacheData/AssetDescriptions/assets/d0e383a2-8bb7-4006-b319-178f9369a6d9.asset.json"
+        }
+    },
+    "schemaVersion": "spatial.asset_description_index/v1"
+}
